@@ -1,0 +1,282 @@
+package main
+
+import (
+	"bytes"
+	"embed"
+	"errors"
+	"html/template"
+	"log"
+	"mime"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+)
+
+//go:embed web/*
+var assets embed.FS
+
+var pages = template.Must(template.ParseFS(assets, "web/page.html", "web/repo.html", "web/commit.html"))
+
+type app struct {
+	store      *store
+	git        gitTools
+	addr       string
+	localAlias string
+	log        *log.Logger
+	sessions   sessionStore
+}
+
+func newApp(s *store, git gitTools, addr string, logger *log.Logger) *app {
+	_, port, _ := net.SplitHostPort(addr)
+	return &app{
+		store: s, git: git, addr: addr, localAlias: net.JoinHostPort("localhost", port),
+		log: logger, sessions: sessionStore{entries: make(map[[32]byte]session)},
+	}
+}
+
+func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Referrer-Policy", "same-origin")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; script-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+	if !strings.EqualFold(r.Host, a.addr) && !strings.EqualFold(r.Host, a.localAlias) {
+		http.Error(w, "Invalid host", http.StatusBadRequest)
+		return
+	}
+	if strings.HasPrefix(r.URL.Path, "/git/") {
+		a.gitHTTP(w, r)
+		return
+	}
+
+	switch r.URL.Path {
+	case "/static/app.css", "/static/app.js":
+		if !acceptMethod(w, r, http.MethodGet) {
+			return
+		}
+		content, err := assets.ReadFile("web/" + strings.TrimPrefix(r.URL.Path, "/static/"))
+		if err != nil {
+			a.webError(w, err)
+			return
+		}
+		contentType := "text/css; charset=utf-8"
+		if strings.HasSuffix(r.URL.Path, ".js") {
+			contentType = "text/javascript; charset=utf-8"
+		}
+		w.Header().Set("Content-Type", contentType)
+		w.Write(content)
+		return
+	}
+
+	username := a.sessions.user(r)
+	switch r.URL.Path {
+	case "/":
+		if !acceptMethod(w, r, http.MethodGet) {
+			return
+		}
+		target := "/login"
+		if username != "" {
+			target = "/repos"
+		}
+		http.Redirect(w, r, target, http.StatusSeeOther)
+	case "/login", "/register":
+		if username != "" {
+			http.Redirect(w, r, "/repos", http.StatusSeeOther)
+			return
+		}
+		a.authPage(w, r)
+	case "/logout":
+		if acceptMethod(w, r, http.MethodPost) && readForm(w, r) {
+			a.sessions.forget(r)
+			cookie(w, sessionCookie, "", -1)
+			cookie(w, csrfCookie, "", -1)
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+		}
+	case "/repos", "/repos/new":
+		if username == "" {
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			return
+		}
+		if r.URL.Path == "/repos" {
+			if acceptMethod(w, r, http.MethodGet) {
+				a.reposPage(w, r, username, "", "", http.StatusOK)
+			}
+		} else if acceptMethod(w, r, http.MethodPost) && readForm(w, r) {
+			a.createRepo(w, r, username)
+		}
+	default:
+		if !acceptMethod(w, r, http.MethodGet) {
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/repos/") {
+			a.repoPage(w, r, username)
+			return
+		}
+		a.notFound(w, r, username)
+	}
+}
+
+func acceptMethod(w http.ResponseWriter, r *http.Request, method string) bool {
+	if r.Method == method {
+		return true
+	}
+	w.Header().Set("Allow", method)
+	http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+	return false
+}
+
+func readForm(w http.ResponseWriter, r *http.Request) bool {
+	if origin := r.Header.Get("Origin"); origin != "" {
+		if !strings.EqualFold(origin, "http://"+r.Host) {
+			http.Error(w, "无效的表单来源。", http.StatusForbidden)
+			return false
+		}
+	} else if referrer := r.Referer(); referrer != "" {
+		source, err := url.Parse(referrer)
+		if err != nil || source.Scheme != "http" || !strings.EqualFold(source.Host, r.Host) {
+			http.Error(w, "无效的表单来源。", http.StatusForbidden)
+			return false
+		}
+	}
+	contentType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || contentType != "application/x-www-form-urlencoded" {
+		http.Error(w, "无效的表单格式。", http.StatusUnsupportedMediaType)
+		return false
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "无法读取表单。", http.StatusBadRequest)
+		return false
+	}
+	if !validCSRF(r) {
+		http.Error(w, "表单已失效，请刷新页面后重试。", http.StatusForbidden)
+		return false
+	}
+	return true
+}
+
+type pageData struct {
+	View       string
+	Title      string
+	User       string
+	CSRF       string
+	Input      string
+	Error      string
+	Repos      []string
+	Repo       string
+	Clone      string
+	CloneShell string
+	PushShell  string
+	Browser    *repoBrowser
+}
+
+func (a *app) render(w http.ResponseWriter, r *http.Request, data pageData, status int) {
+	csrf, err := csrfToken(w, r)
+	if err != nil {
+		a.webError(w, err)
+		return
+	}
+	data.CSRF = csrf
+	var buffer bytes.Buffer
+	if err := pages.Execute(&buffer, data); err != nil {
+		a.webError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	buffer.WriteTo(w)
+}
+
+func (a *app) authPage(w http.ResponseWriter, r *http.Request) {
+	data := pageData{View: "login", Title: "登录"}
+	if r.URL.Path == "/register" {
+		data.View, data.Title = "register", "创建账号"
+	}
+	if r.Method == http.MethodGet {
+		a.render(w, r, data, http.StatusOK)
+		return
+	}
+	if !acceptMethod(w, r, http.MethodPost) || !readForm(w, r) {
+		return
+	}
+	name, password := strings.TrimSpace(r.PostForm.Get("username")), r.PostForm.Get("password")
+	data.Input = name
+	if data.View == "login" {
+		ok, err := a.authenticate(name, password)
+		if err != nil {
+			a.webError(w, err)
+			return
+		}
+		if !ok {
+			data.Error = "账号或密码有误。"
+			a.render(w, r, data, http.StatusUnauthorized)
+			return
+		}
+	} else {
+		switch {
+		case !accountName.MatchString(name):
+			data.Error = "账号名须为 3–32 个小写字母、数字或连字符，第一个字符须是字母或数字。"
+		case len(password) < 12 || len(password) > maxPassword:
+			data.Error = "密码长度须为 12–256 字节。"
+		}
+		if data.Error != "" {
+			a.render(w, r, data, http.StatusBadRequest)
+			return
+		}
+		record, err := newPasswordRecord(password)
+		if err == nil {
+			err = a.store.createAccount(name, record)
+		}
+		if errors.Is(err, errExists) {
+			data.Error = "该账号名已被使用。"
+			a.render(w, r, data, http.StatusConflict)
+			return
+		}
+		if err != nil {
+			a.webError(w, err)
+			return
+		}
+	}
+	if err := a.sessions.start(w, r, name); err != nil {
+		a.webError(w, err)
+		return
+	}
+	cookie(w, csrfCookie, "", -1)
+	http.Redirect(w, r, "/repos", http.StatusSeeOther)
+}
+
+func (a *app) reposPage(w http.ResponseWriter, r *http.Request, username, input, message string, status int) {
+	repos, err := a.store.listRepos(username)
+	if err != nil {
+		a.webError(w, err)
+		return
+	}
+	a.render(w, r, pageData{View: "repos", Title: "我的仓库", User: username, Repos: repos, Input: input, Error: message}, status)
+}
+
+func (a *app) createRepo(w http.ResponseWriter, r *http.Request, username string) {
+	name := strings.TrimSpace(r.PostForm.Get("name"))
+	if !validRepoName(name) {
+		a.reposPage(w, r, username, name, "请输入有效的仓库名，名称最多 64 个字符。", http.StatusBadRequest)
+		return
+	}
+	err := a.store.createRepo(r.Context(), a.git, username, name)
+	if errors.Is(err, errExists) {
+		a.reposPage(w, r, username, name, "已有同名仓库。", http.StatusConflict)
+		return
+	}
+	if err != nil {
+		a.webError(w, err)
+		return
+	}
+	http.Redirect(w, r, "/repos/"+username+"/"+name, http.StatusSeeOther)
+}
+
+func (a *app) notFound(w http.ResponseWriter, r *http.Request, username string) {
+	a.render(w, r, pageData{View: "missing", Title: "找不到页面", User: username}, http.StatusNotFound)
+}
+
+func (a *app) webError(w http.ResponseWriter, err error) {
+	a.log.Print(err)
+	http.Error(w, "服务暂时无法完成此操作。", http.StatusInternalServerError)
+}

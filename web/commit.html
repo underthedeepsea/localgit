@@ -1,0 +1,105 @@
+{{define "commit-view"}}
+{{if .Detail}}
+{{with .Detail}}
+<section class="panel commit-detail" aria-labelledby="commit-title">
+  <div class="commit-detail-heading">
+    <div>
+      <p class="commit-detail-kind">提交 <code>{{.Short}}</code></p>
+      <h2 id="commit-title">{{.Subject}}</h2>
+    </div>
+    <a class="quiet" href="{{$.Code}}">浏览快照 <span aria-hidden="true">↗</span></a>
+  </div>
+  {{if .Message}}<div class="commit-description">{{.Message}}</div>{{end}}
+  {{if .MessageNotice}}<p class="hint commit-description">{{.MessageNotice}}</p>{{end}}
+  <dl class="commit-facts">
+    <div><dt>作者</dt><dd>{{.Author}}</dd></div>
+    <div><dt>作者时间</dt><dd><time datetime="{{.Datetime}}">{{.Date}}</time></dd></div>
+    <div><dt>完整哈希</dt><dd><code id="commit-sha">{{.OID}}</code><button class="quiet copy-button" type="button" data-copy="commit-sha">复制 SHA</button></dd></div>
+    <div><dt>父提交</dt><dd>{{range .Parents}}<a class="commit-hash" href="{{.URL}}"><code>{{.Name}}</code></a>{{else}}无（初始提交）{{end}}</dd></div>
+  </dl>
+</section>
+<div class="comparison-layout">
+  <section class="panel changed-panel" aria-labelledby="changed-title">
+    <div class="browser-heading"><h2 id="changed-title">变更文件</h2>{{if .FileCount}}<span class="entry-total">{{.FileCount}} 个文件</span>{{end}}</div>
+    {{if gt (len .Parents) 1}}<p class="merge-note">与第一父提交 <code>{{(index .Parents 0).Name}}</code> 比较。</p>{{end}}
+    {{if .Files}}
+    <ul class="file-list changed-files">
+      {{range .Files}}
+      <li>
+        <a href="{{.URL}}" {{if .Selected}}aria-current="location"{{end}}>
+          <span class="change-type {{.Class}}">{{.Label}}</span>
+          <span class="entry-name">{{if .From}}<span class="old-path">{{.From}} <span aria-hidden="true">→</span> </span>{{end}}{{.Name}}</span>
+        </a>
+      </li>
+      {{end}}
+    </ul>
+    {{else if not .FilesNotice}}
+    <p class="preview-notice">这次提交没有文件变化。</p>
+    {{end}}
+    {{if .FilesNotice}}<p class="preview-notice">{{.FilesNotice}}</p>{{end}}
+  </section>
+
+  {{if .Diffs}}
+  <section class="diff-files" aria-labelledby="diff-title">
+    <div class="diff-heading">
+      <h2 id="diff-title">逐行差异</h2>
+      {{if .AllFiles}}<a href="{{.AllFiles}}">返回文件总览</a>{{end}}
+    </div>
+    {{if .DiffNotice}}<p class="hint diff-overview-note">{{.DiffNotice}}</p>{{end}}
+    {{range .Diffs}}
+    {{template "file-diff" .}}
+    {{end}}
+  </section>
+  {{end}}
+</div>
+{{end}}
+{{else}}
+<p class="panel preview-notice">{{.Notice}}</p>
+{{end}}
+{{end}}
+
+{{define "file-diff"}}
+<article class="panel diff-panel" id="file-{{.Index}}" aria-labelledby="diff-file-{{.Index}}">
+  <header class="browser-heading diff-file-head">
+    <div>
+      <h3 id="diff-file-{{.Index}}">{{if .From}}<span class="old-path">{{.From}} <span aria-hidden="true">→</span> </span>{{end}}{{.Name}}</h3>
+      {{if .Mode}}<p class="hint">文件模式 <code>{{.Mode}}</code></p>{{end}}
+    </div>
+    <div class="copy-actions diff-file-actions">
+      {{if .Patch.Hunks}}
+      <span class="diff-stats">
+        <span class="added-stat" aria-label="新增 {{.Patch.Added}} 行">+{{.Patch.Added}}</span>
+        <span class="removed-stat" aria-label="删除 {{.Patch.Removed}} 行">−{{.Patch.Removed}}</span>
+      </span>
+      {{else}}
+      <span class="change-type {{.Class}}">{{.Label}}</span>
+      {{end}}
+      {{if .Patch.Copy}}
+      <button class="quiet copy-button" type="button" data-copy="patch-{{.Index}}">复制补丁</button>
+      <span id="patch-{{.Index}}" data-copy-base64="{{.Patch.Copy}}" hidden></span>
+      {{end}}
+    </div>
+  </header>
+  {{with .Patch}}
+  {{if .Hunks}}
+  <div class="diff-scroll" tabindex="0" aria-label="代码差异，可滚动查看长行">
+    <table class="diff-lines">
+      <thead class="sr-only"><tr><th scope="col">旧行号</th><th scope="col">新行号</th><th scope="col">变更</th><th scope="col">代码</th></tr></thead>
+      {{range .Hunks}}
+      <tbody>
+        <tr class="hunk-line"><th colspan="4" scope="rowgroup"><code>{{.Header}}</code></th></tr>
+        {{range .Lines}}
+        <tr{{if .Kind}} class="diff-{{.Kind}}"{{end}}>
+          <td class="old-number">{{if .Before}}{{.Before}}{{end}}</td><td class="new-number">{{if .After}}{{.After}}{{end}}</td>
+          <td class="diff-marker">{{.Marker}}</td><td class="diff-text"><code>{{.Text}}</code></td>
+        </tr>
+        {{end}}
+      </tbody>
+      {{end}}
+    </table>
+  </div>
+  {{end}}
+  {{if .Notice}}<p class="preview-notice">{{.Notice}}</p>{{end}}
+  {{end}}
+</article>
+{{end}}

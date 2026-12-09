@@ -1,0 +1,202 @@
+{{define "repo-detail"}}
+<main class="shell workspace repo-workspace">
+  <nav class="breadcrumbs" aria-label="仓库位置">
+    <a href="/repos">我的仓库</a><span aria-hidden="true">/</span><span>{{.User}}</span>
+  </nav>
+  <div class="repo-heading">
+    <div class="repo-identity">
+      <span class="repo-emblem" aria-hidden="true"><span class="folder"></span></span>
+      <div>
+        <h1 class="repo-title">{{.Repo}}</h1>
+        <p>私有仓库{{if not .Browser}} <span aria-hidden="true">·</span> 默认分支 <code>main</code>{{end}}</p>
+      </div>
+    </div>
+    {{if .Browser}}
+    <details class="clone-menu">
+      <summary class="primary">克隆 <span class="disclosure" aria-hidden="true"></span></summary>
+      <div class="panel clone-popup">
+        {{template "clone-field" .}}
+      </div>
+    </details>
+    {{end}}
+  </div>
+
+  {{if .Browser}}
+  {{with .Browser}}
+  <nav class="repo-tabs" aria-label="仓库视图">
+    <a href="{{.Code}}" {{if and (not .HistoryView) (not .DetailView)}}aria-current="page"{{end}}>代码</a>
+    <a href="{{.History}}" {{if .HistoryView}}aria-current="page"{{end}}>提交历史</a>
+  </nav>
+  <div class="browse-toolbar">
+    <div class="browse-ref">
+      {{if .Branches}}
+      <details class="branch-menu">
+        <summary class="quiet">
+          <span class="branch-icon" aria-hidden="true"></span>
+          <span class="ref-label">{{if .Branch}}{{.Branch}}{{else}}选择分支{{end}}</span>
+          <span class="disclosure" aria-hidden="true"></span>
+        </summary>
+        <div class="panel branch-popup">
+          <p>切换分支</p>
+          <ul aria-label="分支">
+            {{range .Branches}}
+            <li><a href="{{.URL}}" {{if .Selected}}aria-current="true"{{end}}>{{.Name}}</a></li>
+            {{end}}
+          </ul>
+          {{if .MoreRefs}}<p class="hint">显示前 200 个分支。</p>{{end}}
+        </div>
+      </details>
+      {{end}}
+      <span class="revision"><span>{{if .Pinned}}快照{{else}}当前提交{{end}}</span> <code>{{.Short}}</code></span>
+      {{if .Pinned}}<a class="latest-link" href="{{.Newest}}">查看最新</a>{{end}}
+    </div>
+  </div>
+
+  {{if .DetailView}}
+  {{template "commit-view" .}}
+  {{else if .HistoryView}}
+  <section class="panel history-panel" aria-labelledby="history-title">
+    <div class="browser-heading">
+      <h2 id="history-title">提交历史</h2>
+      <a href="{{.Code}}">浏览当前快照 <span aria-hidden="true">↗</span></a>
+    </div>
+    {{if .Notice}}
+    <p class="preview-notice">{{.Notice}}</p>
+    {{else}}
+    <ol class="history-list">
+      {{range .Commits}}
+      <li class="history-row">
+        <div class="commit-info">
+          <a class="commit-subject" href="{{.URL}}">{{.Subject}}</a>
+          <div class="commit-meta"><span>{{.Author}}</span><time datetime="{{.Datetime}}">{{.Date}}</time></div>
+        </div>
+        <div class="commit-actions">
+          <a class="snapshot-link" href="{{.Snapshot}}">浏览快照</a>
+          <a class="commit-hash" href="{{.URL}}" aria-label="查看提交 {{.Short}} 的详情"><code>{{.Short}}</code></a>
+        </div>
+      </li>
+      {{end}}
+    </ol>
+    {{end}}
+  </section>
+
+  {{else}}
+  <nav class="path-nav" aria-label="代码路径">
+    <a href="{{.Code}}">{{$.Repo}}</a>
+    {{range .Breadcrumbs}}
+    <span aria-hidden="true">/</span>
+    {{if .Selected}}<span aria-current="page">{{.Name}}</span>{{else}}<a href="{{.URL}}">{{.Name}}</a>{{end}}
+    {{end}}
+  </nav>
+  {{with .Latest}}
+  <div class="snapshot-strip">
+    <div class="snapshot-info">
+      <span class="snapshot-marker" aria-hidden="true"></span>
+      <div class="snapshot-content">
+        <strong>{{.Subject}}</strong>
+        <div class="commit-meta"><span>{{.Author}}</span><time datetime="{{.Datetime}}">{{.Date}}</time></div>
+      </div>
+    </div>
+    <a class="commit-hash" href="{{.URL}}" aria-label="查看当前快照的提交详情"><code>{{.Short}}</code></a>
+  </div>
+  {{end}}
+
+  {{if eq .Object "tree"}}
+  <section class="panel code-panel" aria-labelledby="tree-title">
+    <div class="browser-heading"><h2 id="tree-title">目录</h2>{{if not .Notice}}<span class="entry-total">{{.EntryCount}} 项</span>{{end}}</div>
+    {{if .Notice}}
+    <p class="preview-notice">{{.Notice}}</p>
+    {{else if .Entries}}
+    <ul class="file-list">
+      {{range .Entries}}
+      <li>
+        <a href="{{.URL}}">
+          {{if eq .Kind "tree"}}<span class="folder" aria-hidden="true"></span>{{else}}<span class="file-icon" aria-hidden="true"></span>{{end}}
+          <span class="entry-name">{{.Name}}</span>
+          <span class="entry-type">{{.Label}}</span>
+        </a>
+      </li>
+      {{end}}
+    </ul>
+    {{else}}
+    <p class="preview-notice">此快照没有文件。</p>
+    {{end}}
+  </section>
+  {{else if .File}}
+  <section class="panel code-panel" aria-labelledby="file-title">
+    <div class="browser-heading file-view-head">
+      <div class="file-view-title">
+        <h2 id="file-title">{{.File}}</h2>
+        <span class="entry-total">{{.FileType}}{{if .Lines}} <span aria-hidden="true">·</span> {{len .Lines}} 行{{end}}</span>
+      </div>
+      <div class="copy-actions">
+        {{if .CopyPath}}
+        <button class="quiet copy-button" type="button" data-copy="file-path">复制路径</button>
+        <span id="file-path" data-copy-base64="{{.CopyPath}}" hidden></span>
+        {{end}}
+        {{if .CopyCode}}
+        <button class="quiet copy-button" type="button" data-copy="file-code">复制代码</button>
+        <span id="file-code" data-copy-base64="{{.CopyCode}}" hidden></span>
+        {{end}}
+      </div>
+    </div>
+    {{if .Notice}}
+    <p class="preview-notice">{{.Notice}}</p>
+    {{else}}
+    <pre class="file-content" tabindex="0" aria-labelledby="file-title"><code>{{range .Lines}}<span class="line-number" aria-hidden="true">{{.Number}}</span><span>{{.Text}}</span>{{"\n"}}{{end}}</code></pre>
+    {{end}}
+  </section>
+  {{else if .Notice}}
+  <p class="panel preview-notice">{{.Notice}}</p>
+  {{end}}
+  {{end}}
+
+  {{if or .Previous .Next}}
+  <nav class="pager" aria-label="分页">
+    {{if .Previous}}<a class="quiet" href="{{.Previous}}">上一页</a>{{end}}
+    <span>第 {{.Page}} 页</span>
+    {{if .Next}}<a class="quiet" href="{{.Next}}">下一页</a>{{end}}
+  </nav>
+  {{end}}
+  {{end}}
+
+  {{else}}
+  <section class="panel detail" aria-labelledby="first-push-title">
+    <h2 id="first-push-title">暂无可浏览分支</h2>
+    <p class="hint">推送分支后，即可浏览目录、文件和提交历史。</p>
+    {{template "clone-field" .}}
+  </section>
+  <div class="guide-layout">
+    <section class="panel guide" aria-labelledby="clone-guide">
+      <div class="guide-heading"><h2 id="clone-guide">克隆到本机目录</h2><button class="quiet" type="button" data-copy="clone-command">复制命令</button></div>
+      <pre><code id="clone-command">{{.CloneShell}}</code></pre>
+    </section>
+    <section class="panel guide" aria-labelledby="push-guide">
+      <div class="guide-heading"><h2 id="push-guide">推送已有项目</h2><button class="quiet" type="button" data-copy="push-command">复制命令</button></div>
+      <p class="hint">在已有至少一个提交的 Git 项目目录运行。命令将当前提交推送到仓库的 <code>main</code>。</p>
+      <pre><code id="push-command">{{.PushShell}}</code></pre>
+    </section>
+  </div>
+  {{end}}
+  <p id="copy-status" class="sr-only" role="status"></p>
+  <dialog id="manual-copy" class="panel copy-dialog" aria-labelledby="manual-copy-title">
+    <div class="copy-dialog-heading">
+      <h2 id="manual-copy-title">手动复制</h2>
+      <form method="dialog"><button class="quiet" type="submit">关闭</button></form>
+    </div>
+    <p class="hint">浏览器无法自动复制。内容已选中，可按 Ctrl+C 或 ⌘C 复制，也可以使用系统的复制菜单。</p>
+    <pre id="manual-copy-content" tabindex="0" aria-label="待复制内容"></pre>
+  </dialog>
+</main>
+{{end}}
+
+{{define "clone-field"}}
+<div class="clone-url">
+  <label for="clone-url">HTTP 克隆地址</label>
+  <div class="copy-field">
+    <input id="clone-url" type="text" value="{{.Clone}}" readonly>
+    <button class="quiet" type="button" data-copy="clone-url">复制地址</button>
+  </div>
+</div>
+<p class="hint">Git 提示认证时，输入账号 <strong>{{.User}}</strong> 和对应的密码。</p>
+{{end}}
