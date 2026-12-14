@@ -1,0 +1,44 @@
+{{define "review-player"}}
+<dialog class="review-player" aria-labelledby="replay-title">
+  <div class="review-grid">
+    <header class="review-head">
+      <div class="review-brand">{{template "wordmark"}}<span class="review-divider"></span><h2 id="replay-title">变更回放</h2></div>
+      {{if .Short}}<div class="review-revision"><code>{{template "icon" "commit"}}{{.Short}}</code><span>{{.Subject}}</span></div>{{end}}
+      <button class="end-review" type="button" aria-label="退出回放" title="退出回放 (Esc)">{{template "icon" "close"}}</button>
+    </header>
+    <aside class="review-side">
+      <div class="prism" aria-hidden="true"></div>
+      <div class="change-total"></div>
+      <div class="pulse-caption"></div>
+      <div class="review-index" role="group" aria-label="变更文件"></div>
+    </aside>
+    <section class="review-code">
+      <div class="review-strip">
+        <div class="project-file">{{template "icon" "code"}}<strong></strong></div>
+        <span class="review-position"></span>
+        <details class="block-nav">
+          <summary title="选择差异块"><span>差异块</span>{{template "icon" "switch"}}</summary>
+          <div class="block-index"></div>
+        </details>
+      </div>
+      <div class="review-viewport" tabindex="0" aria-label="当前文件的逐行差异"></div>
+    </section>
+    <footer class="review-foot">
+      <div class="transport">
+        <button class="icon-button prev-hunk" type="button" aria-label="上一处变更" title="上一处变更 (←)">{{template "icon" "back-step"}}</button>
+        <button class="run-reel" type="button" aria-label="播放">{{template "icon" "play"}}{{template "icon" "pause"}}</button>
+        <button class="icon-button next-hunk" type="button" aria-label="下一处变更" title="下一处变更 (→)">{{template "icon" "forward-step"}}</button>
+      </div>
+      <div class="review-progress">
+        <div class="progress-label"><span class="review-state"></span><span class="review-counter"></span></div>
+        <div class="filmstrip">
+          <canvas aria-hidden="true"></canvas>
+          <output class="scrub-label" aria-hidden="true" hidden></output>
+          <input type="range" min="0" value="0" step="1" aria-label="按变更行定位">
+        </div>
+      </div>
+      <button class="speed" type="button" title="切换播放速度">1×</button>
+    </footer>
+  </div>
+</dialog>
+{{end}}

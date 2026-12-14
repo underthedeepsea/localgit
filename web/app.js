@@ -92,6 +92,7 @@ function initializeLineLinks(source) {
       }
     }
 
+    document.dispatchEvent(new CustomEvent("orbit:lines", {detail:{low,high}}));
     copy.disabled = first === 0;
     if (first === 0) {
       output.value = "";
@@ -176,7 +177,19 @@ function initializeLineLinks(source) {
 const editor = document.querySelector(".editor");
 const focusButton = document.getElementById("focus-code");
 function setFocusMode(active) {
+  const previous = editor.getBoundingClientRect();
   editor.classList.toggle("fullscreen", active);
+  document.dispatchEvent(new Event("orbit:focus"));
+  for(const surface of document.querySelectorAll(".top,.sky,.repo-nav,.explorer,.browse-toolbar")){
+    orbitMotion.animate(surface,active?[{opacity:1,transform:"none"},{opacity:0,transform:"perspective(1100px) translateZ(-230px)"}]:
+      [{opacity:0,transform:"perspective(1100px) translateZ(-230px)"},{opacity:1,transform:"none"}],400);
+  }
+  const next = editor.getBoundingClientRect();
+  if (next.width && next.height) {
+    orbitMotion.animate(editor,[
+      {transformOrigin:"0 0",transform:"translate("+(previous.left-next.left)+"px,"+(previous.top-next.top)+"px) scale("+(previous.width/next.width)+","+(previous.height/next.height)+")"},
+      {transformOrigin:"0 0",transform:"none"}],375);
+  }
   focusButton.setAttribute("aria-pressed", String(active));
   focusButton.title = active ? "退出专注阅读 (Esc)" : "专注阅读";
   focusButton.setAttribute("aria-label", focusButton.title);

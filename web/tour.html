@@ -1,0 +1,125 @@
+{{define "tour"}}
+{{$t := .Tour}}
+{{with .Browser}}
+<main id="main" class="repo-workspace tour" data-user="{{$.User}}" data-generation="{{$.Version}}" data-branch="{{.BranchName}}" data-oid="{{.OID}}"
+  data-files="{{.Visual.Files}}" data-heads="{{.Visual.Branches}}" data-seed="{{.Visual.Seed}}" data-hue="{{.Visual.Hue}}" data-activity="{{.Visual.Activity}}" data-travel="{{.Visual.StartPath}}" data-scene="intro">
+  <header class="tour-head">
+    <a href="/repos" aria-label="我的仓库">{{template "wordmark"}}</a>
+    <span class="tour-crumb">{{$.Owner}} <i>/</i> {{$.Repo}}</span>
+    <div class="tour-actions">
+      {{if $t.Next}}<label>接着播放<select aria-label="接着播放"><option value="">仅当前仓库</option>{{range $t.Next}}<option value="{{.URL}}" {{if .Selected}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>{{end}}
+      <button type="button" class="tour-full" title="全屏" aria-label="全屏" hidden>{{template "icon" "expand"}}{{template "icon" "shrink"}}</button>
+      <a class="tour-close" href="{{.Code}}" aria-label="退出巡览" title="退出巡览 (Esc)">{{template "icon" "close"}}</a>
+    </div>
+  </header>
+  <div class="tour-stage">
+    <div class="prism" aria-hidden="true"></div>
+    <section data-shot="intro" data-duration="5100" aria-label="项目">
+      <div class="shot-copy">
+        <div class="tour-meta">{{template "icon" "branch"}}{{if .Branch}}{{.Branch}}{{else}}快照{{end}} <i></i> {{.Short}}</div>
+        <h1>{{$.Repo}}</h1>
+        <p class="tour-description">{{$t.Head.Subject}}</p>
+        <div class="tour-stats">{{if .Visual.Files}}<span>{{.Visual.Language}}</span><span>{{.Visual.Files}} 个文件</span>{{end}}<span>{{.Visual.Branches}}{{if .MoreRefs}}+{{end}} 个分支</span></div>
+        <button type="button" class="start-tour">{{template "icon" "play"}}开始连播</button>
+      </div>
+    </section>
+    {{if .Entries}}
+    <section data-shot="files" data-duration="5000" aria-label="目录" hidden>
+      <div class="shot-copy">
+        <div class="tour-meta">{{template "icon" "tree"}}目录</div>
+        <h2>{{.EntryCount}} <small>项</small></h2>
+        <p>{{$.Repo}} <span>/</span></p>
+        <a href="{{.Code}}">浏览完整目录 ↗</a>
+      </div>
+      <div class="stage-surface tour-files">
+        {{range $i,$e:=.Entries}}{{if lt $i 6}}
+        <a href="{{$e.URL}}">{{if eq $e.Kind "tree"}}<span class="folder">{{template "icon" "folder"}}</span>{{else}}{{template "file-symbol" $e.Name}}{{end}}<code>{{$e.Name}}</code><small>{{$e.Label}}</small>{{template "icon" "arrow"}}</a>
+        {{end}}{{end}}
+      </div>
+    </section>
+    {{end}}
+    {{if $t.Source}}
+    <script type="application/json" id="tour-new">{{$t.New}}</script>
+    <section data-shot="source" data-duration="6200" aria-label="源码" hidden>
+      <div class="shot-copy">
+        <div class="tour-meta">{{template "icon" "code"}}专注阅读</div>
+        <h2>{{.Visual.StartPath}}</h2>
+        <p class="token-summary">{{len $t.New.Lines}} 行</p>
+        <a href="{{$t.Source}}">打开源码 ↗</a>
+      </div>
+      <div class="stage-surface tour-pane">
+        <div class="pane-head"><code>{{.Visual.StartPath}}</code><span>{{len $t.New.Lines}} 行</span></div>
+        <div class="travel-window" tabindex="0" aria-label="源码关联"></div>
+      </div>
+    </section>
+    {{if $t.Old.Lines}}
+    <script type="application/json" id="tour-old">{{$t.Old}}</script>
+    <section data-shot="time" data-duration="6600" aria-label="演变" hidden>
+      <div class="shot-copy">
+        <div class="tour-meta">{{template "icon" "history"}}时间旅行</div>
+        <h2>{{.Visual.StartPath}}</h2>
+        <p class="tour-subject">{{$t.Before.Subject}}</p>
+        <a href="{{$t.Evolution}}">浏览文件历史 ↗</a>
+      </div>
+      <div class="stage-surface tour-pane">
+        <div class="pane-head">
+          <button type="button" data-step="0" data-label="{{$t.Before.Subject}}">{{$t.Before.Short}}</button>
+          {{template "icon" "arrow"}}
+          <button type="button" data-step="1" data-label="{{$t.After.Subject}}">{{$t.After.Short}}</button>
+          <span class="patch-delta"><b>+{{len $t.New.Added}}</b><b>−{{len $t.New.Removed}}</b></span>
+        </div>
+        <div class="travel-window" tabindex="0" aria-label="前后两个版本"></div>
+      </div>
+    </section>
+    {{end}}
+    {{if $t.Patch}}
+    <section data-shot="diff" data-duration="7300" aria-label="差异" hidden>
+      <div class="shot-copy">
+        <div class="tour-meta">{{template "icon" "compare"}}变更回放</div>
+        <h2 class="patch-delta"><b>+{{$t.Patch.Patch.Added}}</b><b>−{{$t.Patch.Patch.Removed}}</b></h2>
+        <p>{{$t.Patch.Name}} · {{$t.After.Short}}</p>
+        <a href="{{$t.Replay}}">查看这次提交 ↗</a>
+      </div>
+      <div class="stage-surface tour-pane">{{template "file-diff" $t.Patch}}</div>
+    </section>
+    {{end}}
+    {{end}}
+    {{if .Graph}}
+    <section data-shot="graph" data-duration="6400" aria-label="分支" hidden>
+      <div class="shot-copy"><div class="tour-meta">{{template "icon" "branch"}}分支关系</div>
+        <h2>{{len .Graph}} <small>次提交</small></h2>
+        <p>拖动旋转，点击节点查看提交</p>
+        <a href="{{.History}}">打开提交历史 ↗</a>
+      </div>
+      <div class="stage-surface tour-graph">{{template "lineage" .}}</div>
+    </section>
+    {{end}}
+    <section data-shot="sync" data-duration="5400" aria-label="同步" hidden>
+      <div class="shot-copy">
+        <div class="tour-meta">{{template "icon" "commit"}}提交快照</div>
+        <h2>{{.Short}}</h2>
+        <p>{{$t.Head.Subject}}</p>
+        <a href="{{$t.Head.URL}}">查看提交详情 ↗</a>
+      </div>
+      <div class="stage-surface tour-sync">
+        <div class="pane-head"><span>历史回放{{if gt $t.ChangeCount 6}} · 显示前 6 / {{$t.ChangeCount}} 项{{end}}</span><code>{{.Short}}</code></div>
+        <div class="tour-changes">
+          {{range $t.Changes}}<div>{{template "file-symbol" .Name}}<code>{{.Name}}</code><small>{{.Label}}</small></div>{{else}}<p>此快照没有可预览的文件变更</p>{{end}}
+        </div>
+        <p class="live-state" role="status"></p>
+      </div>
+    </section>
+  </div>
+  <footer class="tour-dock" hidden>
+    <div class="transport">
+      <button type="button" aria-label="上一幕">{{template "icon" "back-step"}}</button>
+      <button type="button" aria-label="播放巡览" class="run-reel" data-running="false">{{template "icon" "play"}}{{template "icon" "pause"}}</button>
+      <button type="button" aria-label="下一幕">{{template "icon" "forward-step"}}</button>
+    </div>
+    <nav aria-label="巡览章节"></nav>
+    <button class="tour-speed" type="button" title="切换速度">1×</button>
+  </footer>
+  <noscript><p>启用 JavaScript 后可以播放巡览。<a href="{{.Code}}">返回目录</a></p></noscript>
+</main>
+{{end}}
+{{end}}

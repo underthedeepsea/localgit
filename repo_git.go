@@ -47,12 +47,13 @@ type treeEntry struct {
 }
 
 type commitSummary struct {
-	OID      string
-	Short    string
-	Author   string
-	Date     string
-	Datetime string
-	Subject  string
+	ParentOIDs string
+	OID        string
+	Short      string
+	Author     string
+	Date       string
+	Datetime   string
+	Subject    string
 }
 
 func (repo repository) read(ctx context.Context, limit int64, args ...string) ([]byte, error) {
@@ -241,23 +242,36 @@ func parseTree(data []byte) ([]treeEntry, error) {
 }
 
 func (repo repository) history(ctx context.Context, oid string, offset, count int) ([]commitSummary, error) {
-	output, err := repo.read(ctx, 1<<20, "log", "--no-show-signature", "--no-notes",
-		"--encoding=UTF-8", "-z", "--format=%H%x00%<(160,trunc)%an%x00%aI%x00%<(300,trunc)%s",
-		"--skip="+strconv.Itoa(offset), "-n", strconv.Itoa(count), oid, "--")
+	return repo.commitLog(ctx, offset, count, []string{oid})
+}
+
+func (repo repository) commitLog(ctx context.Context, offset, count int, revs []string, paths ...string) ([]commitSummary, error) {
+	args := []string{"log", "--no-show-signature", "--no-notes",
+		"--encoding=UTF-8", "-z", "--format=%H%x00%<(160,trunc)%an%x00%aI%x00%<(300,trunc)%s%x00%P",
+		"--skip=" + strconv.Itoa(offset), "-n", strconv.Itoa(count)}
+	args = append(args, revs...)
+	args = append(args, "--")
+	output, err := repo.read(ctx, 1<<20, append(args, paths...)...)
 	if err != nil || len(output) == 0 {
 		return nil, err
 	}
 	fields := bytes.Split(output[:len(output)-1], []byte{0})
-	if output[len(output)-1] != 0 || len(fields)%4 != 0 {
+	if output[len(output)-1] != 0 || len(fields)%5 != 0 {
 		return nil, errors.New("invalid Git commit record")
 	}
-	commits := make([]commitSummary, 0, len(fields)/4)
-	for i := 0; i < len(fields); i += 4 {
+	commits := make([]commitSummary, 0, len(fields)/5)
+	for i := 0; i < len(fields); i += 5 {
 		hash, datetime := string(fields[i]), string(fields[i+2])
 		author := strings.TrimRight(string(fields[i+1]), " ")
 		subject := strings.TrimRight(string(fields[i+3]), " ")
 		if !validOID(hash) {
 			return nil, errors.New("invalid Git commit hash")
+		}
+		parents := string(fields[i+4])
+		for _, parent := range strings.Fields(parents) {
+			if !validOID(parent) {
+				return nil, errors.New("invalid Git parent hash")
+			}
 		}
 		date := "时间未知"
 		if parsed, err := time.Parse(time.RFC3339, datetime); err == nil {
@@ -271,7 +285,7 @@ func (repo repository) history(ctx context.Context, oid string, offset, count in
 		}
 		commits = append(commits, commitSummary{
 			OID: hash, Short: hash[:8], Author: displayGitName(author), Subject: displayGitName(subject),
-			Date: date, Datetime: datetime,
+			Date: date, Datetime: datetime, ParentOIDs: parents,
 		})
 	}
 	return commits, nil
@@ -305,7 +319,7 @@ func (repo repository) blob(ctx context.Context, oid string) (blobPreview, error
 		return blobPreview{notice: "文件是二进制或采用了非 UTF-8 编码，无法在网页中预览。"}, nil
 	}
 	if len(output) == 0 {
-		return blobPreview{notice: "此文件为空。"}, nil
+		return blobPreview{lines: []string{}, notice: "此文件为空。"}, nil
 	}
 	lineCount := bytes.Count(output, []byte{'\n'})
 	if output[len(output)-1] != '\n' {

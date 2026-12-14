@@ -1,0 +1,153 @@
+/* Single-camera, full-viewport tour. All stages share one live prism. */
+.view-tour { background:#07080e; color:#f5f6ff; }
+.tour { --reflection:#8375fb38; --pad:clamp(2rem,5.5vw,6rem); position:relative; isolation:isolate;
+  width:min(100%,116rem); height:100dvh; margin:0 auto; display:grid; grid-template-rows:auto minmax(0,1fr) auto;
+  gap:clamp(1rem,3.5vh,3rem); padding:clamp(1.35rem,3.6vh,3.4rem) var(--pad) clamp(1.6rem,4.4vh,3.8rem); overflow:hidden; }
+.tour:fullscreen { background:#07080e; }
+.tour::before,.tour::after { content:""; position:absolute; inset:0; z-index:-2; pointer-events:none; }
+.tour::before { background:radial-gradient(ellipse 45% 84% at 14% 33%,var(--reflection),transparent 74%),radial-gradient(ellipse at 85% 96%,#191d3e94,transparent 55%); }
+.tour::after { background:radial-gradient(ellipse 39% 60% at 74% 50%,var(--reflection),transparent 86%),radial-gradient(ellipse at 67% 55%,#33396566,transparent 60%); opacity:0; transition:opacity 1s var(--curve); }
+.tour[data-scene=intro]::after { opacity:1; }
+.tour[data-scene=intro]::before { opacity:.3; }
+.tour button,.tour select,.tour-close { color:inherit; font:inherit; border:none; background:transparent; padding:0; cursor:pointer; }
+.tour-head,.tour-actions,.tour-crumb,.tour-head label,.tour-meta,.tour-stats,.tour-dock,.tour-dock nav,.tour .start-tour,.tour-files a,.tour-changes>div,.pane-head { display:flex; align-items:center; }
+.tour-head { gap:1.7rem; font-size:.93rem; min-width:0; }
+.tour-head .wordmark { width:7.5rem; }
+.tour-crumb { min-width:0; overflow:hidden; white-space:nowrap; gap:.9rem; padding-left:1.5rem; border-left:1px solid #c1c8ff30; color:#c8ccdf; }
+.tour-crumb i { color:#737d98; font-style:normal; }
+.tour-actions { margin-left:auto; gap:.72rem; }
+.tour-head label { color:#a6acc3; gap:.8rem; font-size:.83rem; white-space:nowrap; }
+.tour-head select { background-color:#ffffff0b; border-radius:1.4rem; color:#e0e1f6; box-shadow:var(--rim); padding:.6rem .95rem; max-width:18vw; text-overflow:ellipsis; }
+.tour-head select option { background:#151723; }
+.tour-actions button,.tour-close { display:grid; place-items:center; width:2.75rem; height:2.75rem; border-radius:50%; box-shadow:var(--rim); background:#ffffff0b; }
+.tour .icon { width:1.17rem; height:1.17rem; flex:none; }
+.tour-full .icon:last-child,.tour:fullscreen .tour-full .icon:first-child { display:none; }
+.tour:fullscreen .tour-full .icon:last-child { display:block; }
+.tour-stage { position:relative; min-width:0; min-height:0; }
+.tour-stage .prism { transform-origin:0 0; position:absolute; width:min(28%,39dvh); left:0; top:5%; z-index:0; }
+.tour[data-scene=intro] .prism { width:min(54%,71dvh); left:73%; top:50%; translate:-50% -50%; }
+.tour-stage section { position:absolute; inset:0; display:grid; align-items:center; grid-template-columns:minmax(0,30fr) minmax(0,64fr); column-gap:6%; }
+.shot-copy { min-width:0; align-self:end; padding-bottom:4vh; position:relative; max-height:50%; overflow:auto; scrollbar-width:thin; }
+.shot-copy h1,.shot-copy h2 { letter-spacing:-.039em; font-weight:560; line-height:1.15; }
+.shot-copy h2 { font-size:clamp(2.1rem,3.2vw,4rem); margin:1rem 0 .75rem; overflow-wrap:anywhere; }
+.shot-copy h2 small { font-size:.49em; font-weight:480; letter-spacing:0; color:#c6c8da; }
+.shot-copy h2.patch-delta { gap:.48em; }
+.shot-copy p { font-size:1.03rem; line-height:1.68; color:#babfd8; overflow-wrap:anywhere; }
+.shot-copy>a { color:#dcdeff; display:inline-block; margin-top:1.4rem; font-size:.94rem; }
+.shot-copy>a:hover { transform:translateX(3px); }
+[data-shot=intro] { grid-template-columns:minmax(0,49%) minmax(0,1fr)!important; }
+[data-shot=intro] .shot-copy { align-self:center; max-height:100%; padding:1rem .35rem 1.5rem; }
+.shot-copy h1 { font-size:clamp(4.8rem,9.4vw,11rem); margin:1.3rem 0 1.8rem -.04em; line-height:1; overflow-wrap:anywhere; }
+.tour .long-name h1 { font-size:clamp(2.4rem,4.5vw,5.8rem); line-height:1.05; }
+.tour .tour-description { color:#d4d6eb; font-size:clamp(1rem,1.3vw,1.4rem); max-width:28em; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.tour-meta { color:#bebeff; font:500 .97rem var(--mono); gap:.72rem; white-space:nowrap; overflow:hidden; }
+.tour-meta i { width:3px; height:3px; background:#aaaed6; border-radius:50%; }
+.tour-stats { margin:1rem 0 2.7rem; gap:1.22rem; color:#a5abc4; font-size:1rem; }
+.tour-stats span+span { padding-left:1.2rem; border-left:1px solid #ffffff28; }
+.tour .start-tour { font-size:1rem; font-weight:600; border-radius:2.25rem; gap:.92rem; padding:.43rem 1.6rem .43rem .45rem; color:#141427; background:linear-gradient(115deg,#fff,#c9caff); box-shadow:inset 0 2px #fff9,0 6px 35px #8a8bff22; transition:transform .3s var(--curve); }
+.start-tour .icon { width:2.35rem; height:2.35rem; padding:.68rem; border-radius:50%; background:#16163812; }
+.tour .start-tour:hover { transform:scale(1.035); }
+.tour-playing .start-tour[hidden] { display:flex!important; visibility:hidden; }
+.stage-surface { padding:6px; isolation:isolate; position:relative; min-width:0; max-height:100%; min-height:0; border-radius:2rem; box-shadow:var(--rim),inset 1px 1px var(--reflection),0 24px 78px #03041044;
+  background:linear-gradient(118deg,#a6b8ff25,#9db2fa08 47%,#beadff12); overflow:hidden; }
+.stage-surface::before { position:absolute; content:""; inset:6px; z-index:-1; border-radius:calc(2rem - 6px); background:linear-gradient(122deg,#141522,#0b0c14 77%); box-shadow:var(--rim); }
+.tour-files,.tour-sync { padding:1.5rem; overflow:auto; }
+.tour-files a,.tour-changes>div { padding:clamp(.74rem,2.2vh,1.75rem) 1.18rem; gap:1.2rem; color:#c6cbe0; border-radius:1.1rem; }
+.tour-files a.lit,.tour-files a:hover { color:#fff; background:#c8c8ff13; box-shadow:var(--rim); }
+.tour-files a.lit .icon:last-child { transform:translateX(3px); color:#fff; }
+.tour-files code,.tour-changes code,.pane-head code { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:clamp(.95rem,1.22vw,1.38rem); }
+.tour-files small,.tour-changes small { color:#acb0cb; margin-left:auto; white-space:nowrap; }
+.tour-pane,.tour-graph { height:100%; display:flex; flex-direction:column; }
+.pane-head { gap:.85rem; min-height:clamp(3.5rem,8vh,5.7rem); border-bottom:1px solid #ffffff0f; padding-inline:1.6rem; }
+.pane-head>span:last-child,.tour-sync .pane-head code { margin-left:auto; font-size:.9rem; color:#b0b6d0; }
+.pane-head button { font:.94rem var(--mono); color:#989fbe; padding:.48rem .85rem; border-radius:1rem; }
+.pane-head button[aria-pressed=true] { color:#ececff; background:#c1bfff19; }
+.tour .token-hit { background:#7164bf85; color:white; border-radius:.26rem; cursor:pointer; }
+.tour .travel-window { overflow-anchor:none; }
+.tour-arcs { position:absolute; left:0; top:0; pointer-events:none; }
+.tour-arcs path { stroke:#bfb9ffab; stroke-width:1.25; fill:none; stroke-dasharray:.1 .018; }
+.tour .diff-panel,.tour .lineage { flex:1; display:flex; flex-direction:column; min-height:0; background:none; border:0; box-shadow:none; }
+.tour .diff-file-head { flex:none; min-height:4.25rem; }
+.tour .diff-scroll { flex:1; min-height:0; max-height:none; margin:.45rem; border-radius:.85rem; overflow-anchor:none; }
+.tour .diff-lines { font-size:clamp(.93rem,1.12vw,1.22rem); line-height:1.95; background:none; }
+.tour .diff-lines tr.diff-added { background:linear-gradient(95deg,#50d5ad10,transparent); }
+.tour .diff-lines tr.diff-removed { background:linear-gradient(95deg,#fd7a9b26,transparent); }
+.tour .diff-lines tr.spot td { background-color:#abb6ff27; color:#fff; }
+.tour .diff-lines .old-number,.tour .diff-lines .new-number { background:transparent; }
+.tour .graph-stage { flex:1; height:auto; }
+.tour .lineage-caption,.tour .lineage-readout { padding:1.5rem; }
+.tour-sync .pane-head { padding:.3rem 1rem 1.3rem; min-height:0; }
+.tour-changes { padding:.8rem 0; }
+.tour-changes small { color:var(--positive); }
+.live-state { color:#bdbce4; font-size:.91rem; padding:1rem 1rem .3rem; overflow-wrap:anywhere; border-top:1px solid #fff1; }
+.tour-dock { padding:.95rem 1.6rem; gap:clamp(1rem,2.65vw,3.5rem); background:linear-gradient(105deg,#ffffff0b,#ffffff02),#11121dde; border-radius:2.2rem; box-shadow:var(--rim),0 14px 48px #05061250; min-width:0; }
+.tour .transport button,.tour .tour-speed { display:grid; place-items:center; min-width:2rem; min-height:2rem; }
+.tour .run-reel { background:#e4e6ff; color:#0b0b14; width:3.25rem; height:3.25rem; }
+.tour .transport button:disabled { opacity:.3; }
+.tour-dock nav { flex:1; gap:.55rem; }
+.tour-dock nav button { flex:1; color:#9097b4; font-size:.87rem; padding:.4rem 0; white-space:nowrap; text-align:left; }
+.tour-dock nav button[aria-current],.tour-dock nav button:hover { color:white; }
+.tour-dock nav i { display:block; position:relative; margin-top:.65rem; border-radius:4px; background:#f0ecff22; height:3px; }
+.tour-dock nav i::before { content:""; position:absolute; inset:0; transform:scaleX(var(--played,0)); transform-origin:left; border-radius:4px; background:linear-gradient(90deg,#b8aaff,#d6f6ff); }
+.tour .tour-speed { font-family:var(--mono); width:3.55rem; border-radius:2rem; background:#ffffff0d; padding:.58rem; }
+.tour-actions button:hover,.tour-close:hover,.tour .tour-speed:hover { background:#ffffff1f; }
+@media(prefers-reduced-motion:no-preference){
+  html:not(.still) .tour-arcs path { animation:carry 3.2s var(--curve) infinite; }
+  html:not(.still) .tour-stage section:not([hidden]) .shot-copy { animation:lift .55s var(--curve); }
+}
+@media(max-width:58rem){
+  .tour { --pad:1.5rem; }
+  .tour-dock { gap:1.3rem; }
+  .tour .transport { gap:.58rem; }
+  .tour .lineage-caption .hint { display:none; }
+  .tour-actions label { font-size:0; gap:0; }
+  .tour-actions select { font-size:.85rem; max-width:27vw; }
+}
+@media(max-width:46rem){
+  .tour { --pad:1rem; gap:1rem; padding-block:1rem; }
+  .tour-head { gap:.65rem; }
+  .tour-head .wordmark { width:5rem; }
+  .tour-crumb { display:none; }
+  .tour-actions { gap:.42rem; }
+  .tour-actions select { max-width:39vw; }
+  .tour-actions button,.tour-close { width:2.35rem; height:2.35rem; }
+  .tour-stage section { display:flex; flex-direction:column; align-items:stretch; gap:.92rem; }
+  .tour-stage .prism { width:min(23vw,12dvh); left:0; top:.22rem; }
+  .tour[data-scene=intro] .prism { left:50%; top:25%; width:min(76vw,38dvh); }
+  .shot-copy { padding:0 0 0 calc(min(23vw,12dvh) + .82rem); min-height:min(23vw,12dvh); max-height:24%; align-self:stretch; }
+  .shot-copy h2.patch-delta { display:flex; }
+  .shot-copy h2 { margin:.4rem 0; font-size:1.4rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .shot-copy p { display:none; }
+  .shot-copy>a,.tour-meta { font-size:.82rem; margin:0; }
+  .tour-meta .icon { width:1rem; height:1rem; }
+  [data-shot=intro] { justify-content:end; }
+  [data-shot=intro] .shot-copy { width:100%; text-align:center; max-height:51%; padding:.7rem .1rem; }
+  [data-shot=intro] .tour-meta,.tour-stats { justify-content:center; }
+  .tour .tour-description { font-size:.95rem; margin-inline:auto; -webkit-line-clamp:2; }
+  .shot-copy h1,.tour .long-name h1 { margin:.6rem 0 .85rem; font-size:clamp(2.7rem,8.2dvh,5.5rem); }
+  .tour .long-name h1 { font-size:clamp(1.9rem,5dvh,3.3rem); }
+  .tour-stats { margin:.7rem 0 1.2rem; font-size:.88rem; }
+  .tour .start-tour { margin:auto; font-size:.94rem; }
+  .stage-surface { flex:1; border-radius:1.44rem; padding:4px; }
+  .stage-surface::before { inset:4px; border-radius:1.2rem; }
+  .tour-files,.tour-sync { padding:1rem; flex:0 1 auto; margin:auto 0; }
+  .tour-files a,.tour-changes>div { padding:.85rem .6rem; gap:.68rem; }
+  .tour .lineage-caption,.tour .lineage-readout,.pane-head { padding:.8rem; }
+  .pane-head { gap:.36rem; }
+  .pane-head button,.pane-head>span:last-child { padding-inline:.45rem; font-size:.78rem; }
+  .tour .diff-lines { font-size:.8rem; }
+  .tour-dock { display:grid; grid-template-columns:1fr auto; gap:.64rem; border-radius:1.55rem; padding:.78rem 1rem; }
+  .tour-dock nav { grid-column:1/-1; grid-row:1; gap:.38rem; }
+  .tour-dock nav button { font-size:.76rem; }
+  .tour .run-reel { width:2.66rem; height:2.66rem; }
+}
+@media(max-height:510px) {
+  .tour { padding-block:.55rem; gap:.5rem; }
+  .tour-stage .prism { top:0; width:min(22%,26vh); }
+  .shot-copy { padding-bottom:0; max-height:56%; }
+  .shot-copy h2 { font-size:1.5rem; margin:.25rem 0; }
+  .shot-copy p,.tour-stats { display:none; }
+  .shot-copy>a { margin:0; }
+  .shot-copy h1,.tour .long-name h1 { font-size:2.7rem; margin:.5rem 0; }
+  .tour-dock { padding-block:.3rem; }
+}

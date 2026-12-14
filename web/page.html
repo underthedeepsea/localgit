@@ -8,11 +8,34 @@
   <link rel="icon" href="/static/orbit.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/app.css">
   <link rel="stylesheet" href="/static/cinema.css">
+  {{if .Repo}}<link rel="stylesheet" href="/static/pulse.css"><link rel="stylesheet" href="/static/spatial.css">{{end}}
+  {{if .Tour}}
+  <link rel="stylesheet" href="/static/tour.css">
+  <script src="/static/syntax.js" defer></script>
+  <script src="/static/pulse.js" defer></script>
+  <script src="/static/prism.js" defer></script>
+  <script src="/static/spatial.js" defer></script>
+  <script src="/static/graph.js" defer></script>
+  <script src="/static/journey.js" defer></script>
+  <script src="/static/tour.js" defer></script>
+  {{else}}
   <script src="/static/cinema.js" defer></script>
   <script src="/static/app.js" defer></script>
+  {{if .Repo}}
+  <script src="/static/syntax.js" defer></script>
+  <script src="/static/pulse.js" defer></script>
+  <script src="/static/prism.js" defer></script>
+  {{if eq .View "repo"}}<script src="/static/spatial.js" defer></script>{{end}}
+  {{if and .Browser .Browser.Visual.StartPath}}<script src="/static/journey.js" defer></script>{{end}}
+  {{if and .Browser .Browser.HistoryView}}<script src="/static/graph.js" defer></script>{{end}}
+  {{if and .Browser .Browser.Entries}}<script src="/static/directory.js" defer></script>{{end}}
+  {{if or (and .Browser .Browser.DetailView) .Extra .Collab}}<script src="/static/replay.js" defer></script>{{end}}
+  {{end}}
   {{if and .Browser .Browser.Lines}}<script src="/static/source.js" defer></script>{{end}}
+  {{end}}
 </head>
 <body class="view-{{.View}}">
+  {{if .Tour}}{{template "tour" .}}{{else}}
   {{template "scene"}}
   <a class="skip" href="#main">跳至内容</a>
   <header class="top">
@@ -150,6 +173,7 @@
   {{end}}
   {{if eq .View "repos"}}
   <footer class="shell film-footer"><span class="local">仅本机访问</span><i></i><time class="local-clock" aria-label="本机时间"></time></footer>
+  {{end}}
   {{end}}
 </body>
 </html>

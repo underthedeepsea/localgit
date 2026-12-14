@@ -82,7 +82,7 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "same-origin")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'self'; connect-src 'self'; script-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
 	if !strings.EqualFold(r.Host, a.addr) && !strings.EqualFold(r.Host, a.localAlias) {
 		http.Error(w, "Invalid host", http.StatusBadRequest)
 		return
@@ -93,7 +93,10 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	switch r.URL.Path {
-	case "/static/cinema.css", "/static/cinema.js", "/static/gateway.jpg", "/static/app.css", "/static/app.js", "/static/source.js", "/static/orbit.jpg", "/static/orbit.svg":
+	case "/static/tour.js", "/static/tour.css", "/static/spatial.js", "/static/spatial.css", "/static/graph.js", "/static/journey.js",
+		"/static/prism.js", "/static/pulse.css", "/static/pulse.js", "/static/syntax.js", "/static/replay.js", "/static/directory.js",
+		"/static/cinema.css", "/static/cinema.js", "/static/gateway.jpg", "/static/app.css", "/static/app.js",
+		"/static/source.js", "/static/orbit.jpg", "/static/orbit.svg":
 		if !acceptMethod(w, r, http.MethodGet) {
 			return
 		}
@@ -233,6 +236,7 @@ func readForm(w http.ResponseWriter, r *http.Request) bool {
 }
 
 type pageData struct {
+	Tour           *repoTour
 	Version        uint64
 	Profile        *repoPolicy
 	Profiles       map[string]*repoPolicy

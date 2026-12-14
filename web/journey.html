@@ -1,0 +1,41 @@
+{{define "journey"}}
+<dialog class="review-player journey" aria-labelledby="travel-title">
+  <div class="review-grid">
+    <header class="review-head">
+      <div class="review-brand">{{template "wordmark"}}<span class="review-divider"></span><h2 id="travel-title">时间旅行</h2></div>
+      <div class="review-revision"><span>{{.Branch}}</span><code>{{.Short}}</code></div>
+      <button class="end-review" type="button" aria-label="退出时间旅行" title="退出 (Esc)">{{template "icon" "close"}}</button>
+    </header>
+    <aside class="review-side">
+      <div class="prism" aria-hidden="true"></div>
+      <div class="travel-file" title="{{.Visual.StartPath}}">{{.Visual.StartPath}}</div>
+      <div class="edition-info"><a class="edition-link"></a><time></time></div>
+      <h3 class="edition-subject"></h3>
+      <p class="edition-by"></p>
+    </aside>
+    <section class="review-code">
+      <div class="review-strip">
+        <div class="project-file">{{template "icon" "code"}}<strong>{{.Visual.StartPath}}</strong></div>
+        <span class="travel-delta patch-delta"></span>
+        <a class="travel-source" hidden>查看源码 ↗</a>
+      </div>
+      <div class="travel-window" tabindex="0" aria-label="历史版本源码"></div>
+      <div class="travel-note" role="status"></div>
+    </section>
+    <footer class="review-foot">
+      <div class="transport">
+        <button class="icon-button earlier" type="button" aria-label="上一个版本" disabled>{{template "icon" "back-step"}}</button>
+        <button class="run-reel" type="button" aria-label="播放版本" data-running="false" disabled>{{template "icon" "play"}}{{template "icon" "pause"}}</button>
+        <button class="icon-button later" type="button" aria-label="下一个版本" disabled>{{template "icon" "forward-step"}}</button>
+      </div>
+      <div class="review-progress">
+        <div class="progress-label"><span class="travel-state"></span><span class="travel-counter"></span></div>
+        <div class="travel-bar">
+          <div aria-hidden="true"></div>
+          <input type="range" min="0" value="0" step="1" aria-label="按文件版本定位" disabled>
+        </div>
+      </div>
+    </footer>
+  </div>
+</dialog>
+{{end}}

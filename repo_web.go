@@ -13,6 +13,7 @@ import (
 )
 
 type repoLink struct {
+	OID      string
 	Name     string
 	URL      string
 	Selected bool
@@ -26,6 +27,7 @@ type repoEntry struct {
 }
 
 type repoCommit struct {
+	Heads []string
 	commitSummary
 	URL      string
 	Snapshot string
@@ -37,6 +39,10 @@ type codeLine struct {
 }
 
 type repoBrowser struct {
+	Visual      visualProfile
+	Graph       []repoCommit
+	Watch, Refs string
+	TourURL     string
 	Root        string
 	Code        string
 	History     string
@@ -209,6 +215,12 @@ func (a *app) repoPage(w http.ResponseWriter, r *http.Request, username string) 
 			role = "read"
 		}
 		switch params.Get("view") {
+		case "tour":
+			a.tourPage(w, r, username, owner, name, root, repo, params)
+			return
+		case "tip", "journey", "frame":
+			a.visualData(w, r, username, repo, params)
+			return
 		case "compare", "tags", "archive":
 			a.repoExtras(w, r, username, owner, name, role, repo, params)
 			return
@@ -276,12 +288,24 @@ func (repo repository) browse(ctx context.Context, root string, req repoRequest)
 		History: (repoRequest{branch: selected.Name, revision: oid, history: true}).url(root),
 		Newest:  (repoRequest{branch: selected.Name, history: req.history}).url(root),
 	}
-	if req.commit {
+	if !browse.Pinned || req.commit {
 		browse.History = (repoRequest{branch: selected.Name, history: true}).url(root)
 	}
+	if !browse.Pinned && req.history {
+		browse.Code = (repoRequest{branch: selected.Name}).url(root)
+	}
+	browse.Watch, browse.Refs = selected.OID, refDigest(branches)
+	q := url.Values{"view": {"tour"}}
+	if selected.Name != "" {
+		q.Set("branch", selected.Name)
+	}
+	if browse.Pinned {
+		q.Set("rev", oid)
+	}
+	browse.TourURL = root + "?" + q.Encode()
 	for _, branch := range branches {
 		browse.Branches = append(browse.Branches, repoLink{
-			Name: displayGitName(branch.Name), Selected: branch.Name == selected.Name,
+			OID: branch.OID, Name: displayGitName(branch.Name), Selected: branch.Name == selected.Name,
 			URL: (repoRequest{branch: branch.Name, history: req.history}).url(root),
 		})
 	}
@@ -298,7 +322,43 @@ func (repo repository) browse(ctx context.Context, root string, req repoRequest)
 		browse.Notice = "此处的数据超过网页预览限制。"
 		err = nil
 	}
+	if err == nil && !req.find {
+		extra, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
+		defer cancel()
+		browse.Visual = repo.profile(extra, root, oid, len(branches))
+		if browse.File != "" {
+			browse.Visual.StartPath = req.path
+		}
+		if req.history {
+			repo.populateGraph(extra, browse)
+		}
+	}
 	return browse, err
+}
+
+// For paginated history use the corresponding page. A tour always uses
+// one bounded graph. Pinned snapshots must never traverse other branch tips.
+func (repo repository) populateGraph(ctx context.Context, b *repoBrowser) {
+	if !b.HistoryView || (b.Page == 1 && !b.Pinned) {
+		revs := []string{"--topo-order", b.OID}
+		if !b.Pinned {
+			revs = append(revs, "--branches")
+		}
+		commits, _ := repo.commitLog(ctx, 0, 48, revs)
+		for _, entry := range commits {
+			b.Graph = append(b.Graph, repoCommit{commitSummary: entry, URL: (repoRequest{revision: entry.OID, commit: true}).url(b.Root)})
+		}
+	}
+	if len(b.Graph) == 0 {
+		b.Graph = b.Commits
+	}
+	for i := range b.Graph {
+		for _, branch := range b.Branches {
+			if branch.OID == b.Graph[i].OID {
+				b.Graph[i].Heads = append(b.Graph[i].Heads, branch.Name)
+			}
+		}
+	}
 }
 
 func (repo repository) browseHistory(ctx context.Context, browse *repoBrowser, target repoRequest) error {

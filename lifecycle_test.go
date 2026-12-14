@@ -405,7 +405,9 @@ func TestProfileEditPreservesUnrelatedIssueForm(t *testing.T) {
 
 func TestLocalSceneAssets(t *testing.T) {
 	f := lifeSetup(t)
-	for _, path := range []string{"cinema.js", "cinema.css", "gateway.jpg", "orbit.jpg", "orbit.svg"} {
+	for _, path := range []string{"cinema.js", "cinema.css", "gateway.jpg", "orbit.jpg", "orbit.svg",
+		"spatial.css", "spatial.js", "journey.js", "graph.js", "prism.js", "pulse.css", "pulse.js", "source.js", "syntax.js", "replay.js", "directory.js",
+		"tour.css", "tour.js"} {
 		w := webRequest(t, f.app, http.MethodGet, "/static/"+path, nil)
 		if w.Code != http.StatusOK || w.Body.Len() == 0 || w.Header().Get("Content-Type") == "" {
 			t.Fatal(path, "not served")

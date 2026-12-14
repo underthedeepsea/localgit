@@ -26,7 +26,7 @@
 {{end}}
 
 {{define "file-diff"}}
-<article class="panel diff-panel" id="file-{{.Index}}" aria-labelledby="diff-file-{{.Index}}">
+<article class="panel diff-panel" data-path="{{.Name}}" id="file-{{.Index}}" aria-labelledby="diff-file-{{.Index}}">
   <header class="browser-heading diff-file-head">
     <div>
       <h3 id="diff-file-{{.Index}}">{{template "file-symbol" .Name}}{{if .From}}<span class="old-path">{{.From}} <span aria-hidden="true">→</span> </span>{{end}}{{.Name}}</h3>
@@ -41,6 +41,7 @@
       {{else}}
       <span class="change-type {{.Class}}">{{.Label}}</span>
       {{end}}
+      {{if .Patch.Hunks}}<button type="button" class="quiet file-play" aria-label="回放 {{.Name}}" title="从此文件开始回放" hidden>{{template "icon" "play"}}回放</button>{{end}}
       {{if .Patch.Copy}}
       <button class="quiet copy-button" type="button" data-copy="patch-{{.Index}}">复制补丁</button>
       <span id="patch-{{.Index}}" data-copy-base64="{{.Patch.Copy}}" hidden></span>
@@ -79,6 +80,12 @@
 
 {{define "diff-comparison"}}
 <div class="comparison-layout">
+  <div class="change-rail">
+    <section class="panel pulse-card" aria-label="已展开的文本差异" hidden>
+      <div class="change-total"></div>
+      <div class="pulse-caption"></div>
+      <button class="play-patch primary" type="button">{{template "icon" "play"}}变更回放</button>
+    </section>
   <section class="panel changed-panel" aria-labelledby="changed-title">
     <div class="browser-heading"><h2 id="changed-title">变更文件</h2>{{if .FileCount}}<span class="entry-total">{{.FileCount}} 个文件</span>{{end}}</div>
     {{if gt (len .Parents) 1}}<p class="merge-note">与第一父提交 <code>{{(index .Parents 0).Name}}</code> 比较。</p>{{end}}
@@ -98,6 +105,7 @@
     {{end}}
     {{if .FilesNotice}}<p class="preview-notice">{{.FilesNotice}}</p>{{end}}
   </section>
+  </div>
 
   {{if .Diffs}}
   <section class="diff-files" aria-labelledby="diff-title">
@@ -110,6 +118,7 @@
     {{template "file-diff" .}}
     {{end}}
   </section>
+  {{template "review-player" .}}
   {{end}}
 </div>
 {{end}}

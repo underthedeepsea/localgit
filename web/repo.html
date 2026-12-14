@@ -1,5 +1,8 @@
 {{define "repo-detail"}}
-<main class="shell workspace repo-workspace" id="main">
+<main class="shell workspace repo-workspace" id="main" data-user="{{.User}}" data-generation="{{.Version}}"
+ {{with .Browser}}data-branch="{{.BranchName}}" data-oid="{{.OID}}" data-watch="{{.Watch}}" data-refs="{{.Refs}}" data-fixed="{{.Pinned}}"
+ data-files="{{.Visual.Files}}" data-heads="{{.Visual.Branches}}" data-seed="{{.Visual.Seed}}" data-hue="{{.Visual.Hue}}" data-activity="{{.Visual.Activity}}" data-travel="{{.Visual.StartPath}}"{{end}}>
+  <div class="update-note" role="status" hidden></div>
   {{if .Browser}}
   {{with .Browser}}
   <div class="browse-toolbar">
@@ -25,6 +28,8 @@
       <span class="revision">{{template "icon" "commit"}}<span>{{if .Pinned}}快照{{else}}当前提交{{end}}</span> <code>{{.Short}}</code></span>
       {{if .Pinned}}<a class="latest-link" href="{{.Newest}}">查看最新</a>{{end}}
     </div>
+    {{if .Visual.StartPath}}<button class="journey-open" type="button" hidden title="查看 {{.Visual.StartPath}} 的版本演变">{{template "icon" "history"}}时间旅行</button>{{end}}
+    <a class="journey-open tour-link" href="{{.TourURL}}" title="连续浏览仓库、源码与提交">{{template "icon" "play"}}仓库巡览</a>
     <form class="repo-find" method="get" action="{{.Root}}" role="search" aria-label="在当前提交查找文件">
       <input type="hidden" name="view" value="find">
       <input type="hidden" name="rev" value="{{.OID}}">
@@ -35,6 +40,7 @@
     </form>
   </div>
 
+  {{if .Visual.StartPath}}{{template "journey" .}}{{end}}
   {{if .Search}}
   {{with .Search}}
   <section class="panel code-panel" aria-labelledby="find-title">
@@ -71,9 +77,10 @@
     {{if .Notice}}
     <p class="preview-notice">{{.Notice}}</p>
     {{else}}
+    {{template "lineage" .}}
     <ol class="history-list">
       {{range .Commits}}
-      <li class="history-row">
+      <li class="history-row" data-oid="{{.OID}}" data-parents="{{.ParentOIDs}}">
         <div class="commit-info">
           <a class="commit-subject" href="{{.URL}}">{{.Subject}}</a>
           <div class="commit-meta"><span>{{.Author}}</span><time datetime="{{.Datetime}}">{{.Date}}</time></div>
@@ -102,10 +109,26 @@
   {{template "snapshot" .}}
   <div class="directory-layout">
   <section class="panel code-panel" aria-labelledby="tree-title">
-    <div class="browser-heading"><h2 id="tree-title">{{template "icon" "tree"}}目录</h2>{{if not .Notice}}<span class="entry-total">{{.EntryCount}} 项</span>{{end}}</div>
+    <div class="browser-heading">
+      <h2 id="tree-title">{{template "icon" "tree"}}目录</h2>
+      {{if not .Notice}}<span class="entry-total">{{.EntryCount}} 项</span>{{end}}
+      {{if .Entries}}<button class="star-toggle" aria-expanded="true" aria-controls="star-map" type="button" hidden>目录星图<span class="disclosure"></span></button>{{end}}
+    </div>
     {{if .Notice}}
     <p class="preview-notice">{{.Notice}}</p>
     {{else if .Entries}}
+    <nav id="star-map" aria-label="目录星图" hidden>
+      <canvas aria-hidden="true"></canvas>
+      <div class="prism" aria-hidden="true"></div>
+      <div class="star-path"></div>
+      {{if .Visual.Files}}<span class="identity" title="主要语言按源文件数估算">{{.Visual.Language}} &nbsp;·&nbsp; {{.Visual.Files}} 个文件 &nbsp;·&nbsp; {{.Visual.Branches}}{{if .MoreRefs}}+{{end}} 个分支</span>{{end}}
+      <div class="star-nodes"></div>
+      <div class="star-pages" hidden>
+        <button type="button" aria-label="上一组文件">{{template "icon" "back-step"}}</button>
+        <span aria-live="polite"></span>
+        <button type="button" aria-label="下一组文件">{{template "icon" "forward-step"}}</button>
+      </div>
+    </nav>
     <ul class="file-list">
       {{range .Entries}}
       <li>
@@ -238,4 +261,19 @@
     <p class="hint">浏览器无法自动复制。内容已选中，可按 Ctrl+C 或 ⌘C 复制，也可以使用系统的复制菜单。</p>
     <pre id="manual-copy-content" tabindex="0" aria-label="待复制内容"></pre>
   </dialog>
+{{end}}
+
+{{define "lineage"}}
+    <div class="lineage" aria-label="本页提交关系图" hidden>
+      <div class="lineage-caption">
+        <span>{{template "icon" "branch"}}三维分支图</span>
+        <span class="hint">{{if or .Pinned (gt .Page 1)}}本页{{else}}最近{{end}} {{len .Graph}} 次提交 · 拖动旋转</span>
+        <div class="graph-buttons"><button type="button" aria-label="缩小分支图">−</button><button type="button" aria-label="放大分支图">+</button><button type="button">复位</button></div>
+      </div>
+      <div class="graph-stage" tabindex="0" aria-label="分支关系，方向键旋转，加减键缩放">
+        <canvas aria-hidden="true"></canvas>
+        {{range .Graph}}<a class="graph-node" href="{{.URL}}" data-id="{{.OID}}" data-parents="{{.ParentOIDs}}" data-title="{{.Subject}}" aria-label="打开提交 {{.Short}}"><i></i><code>{{.Short}}</code>{{if .Heads}}<small>{{topicList .Heads}}</small>{{end}}</a>{{end}}
+      </div>
+      <div class="lineage-readout"><code></code><span></span></div>
+    </div>
 {{end}}

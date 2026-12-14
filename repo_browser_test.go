@@ -148,6 +148,18 @@ func TestRepositoryBrowser(t *testing.T) {
 	run("tag", "v1", first)
 	run("tag", "-a", "v2", current, "-m", "Annotated version")
 	run("push", "--tags", store.repoPath("alice", "example"))
+	visualURL := base + "?user=alice&version=0&path=" + url.QueryEscape(document) + "&rev=" + changed
+	get(visualURL+"&view=journey", 200, first, changed, "Change the guide")
+	get(visualURL+"&view=frame&from="+first, 200, "Current version", `"Added":[1,2]`, `"Removed":[1,2,3]`)
+	get(visualURL+"&view=frame&from=bad", 404)
+	get(base+"?user=alice&version=0&view=frame&path=binary.bin&rev="+first, 200, "二进制")
+	get(base+"?user=alice&version=0&view=tip&branch=dev&from="+first, 200, current, document)
+	get(base+"?user=bobby&version=0&view=tip", 404)
+	get(base+"?user=alice&version=999&view=tip", 409)
+	if res := webRequest(t, a, http.MethodGet, visualURL+"&view=frame", nil, begin("bobby")); res.Code != 404 {
+		t.Fatalf("file frame requested without membership: %d", res.Code)
+	}
+	get(base+"?view=history", 200, "三维分支图", "merge-topic", merged, topic, "/static/graph.js")
 	tagPage := webRequest(t, a, http.MethodGet, base+"?view=tags", nil, session)
 	get(base+"?view=tags", http.StatusOK, "v1", "v2", "附注标签", "轻量标签", "下载源码")
 	csrf := responseCookie(t, tagPage, csrfCookie)
@@ -171,7 +183,18 @@ func TestRepositoryBrowser(t *testing.T) {
 	get(base+"?view=compare&base="+first+"&head="+current, http.StatusOK, "版本比较", "逐行差异", "复制补丁")
 	get(base+"?view=compare&base=tag:missing&head="+current, http.StatusBadRequest, "找不到")
 
+	get(base+"?view=tour", http.StatusOK, "开始连播", "三维分支图", "/static/tour.js", "历史回放", merged)
+	pinned := get(base+"?view=tour&rev="+first, http.StatusOK, first, "First snapshot", "tour-new")
+	if strings.Contains(pinned, merged) || strings.Contains(pinned, "Change the guide") {
+		t.Fatal("the tour projected newer commits into a pinned snapshot")
+	}
+	get(base+"?view=tour&rev=bad", http.StatusNotFound)
+	if res := webRequest(t, a, http.MethodGet, base+"?view=tour", nil, begin("bobby")); res.Code != http.StatusNotFound {
+		t.Fatal("tour bypassed repository membership")
+	}
+
 	rootPage := get(base, http.StatusOK, "docs", "binary.bin", "提交历史", "克隆", "Preview Author", current[:8], "dev",
+		"目录星图", "/static/directory.js", "仓库巡览",
 		"class=\"panel readme-pane\"", "Usage for C#", "readme-heading-usage-for-c", "<strong>Install</strong>",
 		"<ol><li>first step</li><li>second step</li></ol>", "<blockquote>Keep this note</blockquote>",
 		"open the guide</a>", "rev="+current+"#L2", "Remote image text", "&lt;script&gt;not executable&lt;/script&gt;",
@@ -243,6 +266,8 @@ func TestRepositoryBrowser(t *testing.T) {
 	get((repoRequest{revision: current, find: true, query: strings.Repeat("查", 70)}).url(base), http.StatusOK, "没有找到")
 	get((repoRequest{revision: current, find: true, query: "文档/猫"}).url(base), http.StatusOK, "文档/猫")
 	get((repoRequest{history: true, revision: current}).url(base), http.StatusOK, "提交历史", "Preview Author", current[:8], "下一页")
+	get((repoRequest{history: true, revision: merged}).url(base), http.StatusOK,
+		"本页提交关系图", `data-oid="`+merged+`" data-parents="`+current+" "+topic+`"`, "/static/pulse.js")
 	get((repoRequest{history: true, revision: current, page: 2}).url(base), http.StatusOK, "First snapshot", first[:8], "上一页",
 		"href=\""+base+"?rev="+first+"\"", "rev="+first+"&amp;view=commit")
 	commitBody := get((repoRequest{commit: true, revision: changed}).url(base), http.StatusOK, "Change the guide", "变更文件",
@@ -250,7 +275,7 @@ func TestRepositoryBrowser(t *testing.T) {
 		"class=\"diff-added\"", "class=\"diff-removed\"", "&#43;&#43; looks like a patch header",
 		"Old version &lt;em&gt;never HTML&lt;/em&gt;", "二进制文件发生变化", "文件模式发生变化，内容相同",
 		"before name.txt", "renamed &amp; final.txt", "重命名", "文件内容未改变", "文档/猫", "unicode path content",
-		"id=\"commit-sha\">"+changed+"</code>", "复制 SHA", "复制补丁")
+		"id=\"commit-sha\">"+changed+"</code>", "复制 SHA", "复制补丁", "变更回放", "按变更行定位", "/static/replay.js")
 	get((repoRequest{commit: true, revision: first}).url(base), http.StatusOK,
 		"初始提交", "新增", "binary.bin", "当前展开前 6 个文件")
 	binaryPatch := get((repoRequest{commit: true, revision: changed, file: 1}).url(base), http.StatusOK,
@@ -330,6 +355,17 @@ func TestRepositoryBrowser(t *testing.T) {
 	other = webRequest(t, a, http.MethodGet, (repoRequest{revision: current, find: true, query: "README"}).url(base), nil, begin("bobby"))
 	if other.Code != http.StatusNotFound || strings.Contains(other.Body.String(), "readme.MD") {
 		t.Fatalf("other account could search this private repository: %d", other.Code)
+	}
+	write("main.go", "package main\nfunc main() {}\n")
+	run("add", "main.go")
+	run("commit", "-qm", "First main")
+	initialMain := run("rev-parse", "HEAD")
+	write("main.go", "package main\n// </script><script>alert(1)</script>\nfunc main() { nothing() }\n")
+	run("commit", "-qam", "Updated main")
+	run("push", store.repoPath("alice", "example"), "HEAD:refs/heads/tour-preview")
+	tour := get(base+"?view=tour&branch=tour-preview", 200, "tour-old", "tour-new", "main.go", initialMain[:8], `data-shot="time"`, `data-shot="diff"`)
+	if strings.Contains(tour, "</script><script>alert(1)") {
+		t.Fatal("tour embedded executable file contents")
 	}
 }
 
