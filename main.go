@@ -15,6 +15,12 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "admin" {
+		if err := adminCommand(os.Args[2:]); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if len(os.Args) > 1 && (os.Args[1] == "backup" || os.Args[1] == "restore") {
 		if err := maintenanceCommand(os.Args[1:]); err != nil {
 			log.Fatal(err)
@@ -62,6 +68,7 @@ func run(address, directory string) error {
 		Handler:           app,
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       60 * time.Second,
+		WriteTimeout:      10 * time.Minute,
 		MaxHeaderBytes:    32 << 10,
 	}
 	log.Printf("Local Git listening at http://%s (data: %s)", listener.Addr(), store.root)

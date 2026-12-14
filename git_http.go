@@ -98,6 +98,7 @@ func (a *app) gitHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	generation := a.generation.Load()
 	username, password, ok := r.BasicAuth()
 	var scope string
 	if ok {
@@ -170,6 +171,12 @@ func (a *app) gitHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	a.gate.RLock()
+	defer a.gate.RUnlock()
+	if generation != a.generation.Load() {
+		http.Error(w, "Access changed. Retry the operation.", http.StatusConflict)
+		return
+	}
 	var protectedEnv []string
 	receive := action == "git-receive-pack"
 	if receive {
@@ -210,7 +217,12 @@ func (a *app) gitHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		protectedEnv = []string{"GIT_CONFIG_COUNT=2", "GIT_CONFIG_KEY_1=core.hooksPath", "GIT_CONFIG_VALUE_1=" + hooks, "LOCALGIT_PROTECTED_REF=" + ref}
+		state, err := a.store.readState()
+		if err != nil {
+			a.gitError(w, err)
+			return
+		}
+		protectedEnv = []string{"LOCALGIT_MAX_MIB=" + strconv.Itoa(state.Site.ObjectMiB), "GIT_CONFIG_COUNT=2", "GIT_CONFIG_KEY_1=core.hooksPath", "GIT_CONFIG_VALUE_1=" + hooks, "LOCALGIT_PROTECTED_REF=" + ref}
 	}
 
 	runContext := r.Context()
@@ -254,6 +266,9 @@ func (a *app) gitHTTP(w http.ResponseWriter, r *http.Request) {
 	if err = command.Start(); err != nil {
 		a.gitError(w, err)
 		return
+	}
+	if receive {
+		defer a.audit(username, "Git 推送请求", key)
 	}
 	reader := bufio.NewReader(output)
 	defer func() {

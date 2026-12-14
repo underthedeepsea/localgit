@@ -5,6 +5,7 @@ import (
 	"embed"
 	"errors"
 	"html/template"
+	"io/fs"
 	"log"
 	"mime"
 	"net"
@@ -13,6 +14,8 @@ import (
 	"path"
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 )
 
 //go:embed web/*
@@ -29,6 +32,10 @@ var pages = template.Must(template.New("page.html").Funcs(template.FuncMap{
 }).ParseFS(assets, "web/*.html"))
 
 type app struct {
+	// Administrative writes run between requests. Uploads spool outside this
+	// gate, then check the generation before starting Git against a path.
+	gate       sync.RWMutex
+	generation atomic.Uint64
 	store      *store
 	git        gitTools
 	addr       string
@@ -43,6 +50,30 @@ func newApp(s *store, git gitTools, addr string, logger *log.Logger) *app {
 		store: s, git: git, addr: addr, localAlias: net.JoinHostPort("localhost", port),
 		log: logger, sessions: sessionStore{entries: make(map[[32]byte]session)},
 	}
+}
+
+// Regular handlers finish all mutations and rendering before committing headers.
+// Drop the gate at that point so a slow client cannot hold up account changes.
+type pageWriter struct {
+	http.ResponseWriter
+	unlock func()
+}
+
+func (w *pageWriter) release() {
+	if w.unlock != nil {
+		w.unlock()
+		w.unlock = nil
+	}
+}
+
+func (w *pageWriter) WriteHeader(status int) {
+	w.release()
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *pageWriter) Write(b []byte) (int, error) {
+	w.release()
+	return w.ResponseWriter.Write(b)
 }
 
 func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -76,8 +107,39 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if r.Method == http.MethodPost && !readForm(w, r) {
+		return
+	}
+	response := &pageWriter{ResponseWriter: w}
+	if r.Method == http.MethodPost && (r.URL.Path == "/admin" || r.URL.Path == "/settings/password") {
+		a.gate.Lock()
+		response.unlock = a.gate.Unlock
+	} else {
+		a.gate.RLock()
+		response.unlock = a.gate.RUnlock
+	}
+	defer response.release()
+	// Streaming archives need the repository path to stay stable until Git exits.
+	if !strings.HasPrefix(r.URL.Path, "/repos/") || r.URL.Query().Get("view") != "archive" {
+		w = response
+	}
 	username := a.sessions.user(r)
+	if username != "" {
+		record, err := a.store.readAccount(username)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			a.webError(w, err)
+			return
+		}
+		if record.Disabled {
+			a.sessions.forget(r)
+			username = ""
+		}
+	}
 	switch r.URL.Path {
+	case "/admin":
+		a.adminPage(w, r, username)
+	case "/settings/password":
+		a.passwordPage(w, r, username)
 	case "/":
 		if !acceptMethod(w, r, http.MethodGet) {
 			return
@@ -96,7 +158,7 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		a.authPage(w, r)
 	case "/logout":
-		if acceptMethod(w, r, http.MethodPost) && readForm(w, r) {
+		if acceptMethod(w, r, http.MethodPost) {
 			a.sessions.forget(r)
 			cookie(w, sessionCookie, "", -1)
 			cookie(w, csrfCookie, "", -1)
@@ -111,7 +173,7 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if acceptMethod(w, r, http.MethodGet) {
 				a.reposPage(w, r, username, "", "", http.StatusOK)
 			}
-		} else if acceptMethod(w, r, http.MethodPost) && readForm(w, r) {
+		} else if acceptMethod(w, r, http.MethodPost) {
 			a.createRepo(w, r, username)
 		}
 	default:
@@ -165,29 +227,42 @@ func readForm(w http.ResponseWriter, r *http.Request) bool {
 }
 
 type pageData struct {
-	View       string
-	Title      string
-	User       string
-	CSRF       string
-	Input      string
-	Error      string
-	Repos      []string
-	Shared     []repoLink
-	Repo       string
-	Clone      string
-	CloneShell string
-	PushShell  string
-	Browser    *repoBrowser
-	Extra      *repoExtraPage
-	Tokens     *tokenPage
-	RepoRoot   string
-	RepoTab    string
-	Owner      string
-	OwnerRole  bool
-	Collab     *collabView
+	Site           siteSettings
+	IsAdmin, First bool
+	Admin          *adminView
+	View           string
+	Title          string
+	User           string
+	CSRF           string
+	Input          string
+	Error          string
+	Repos          []string
+	Shared         []repoLink
+	Repo           string
+	Clone          string
+	CloneShell     string
+	PushShell      string
+	Browser        *repoBrowser
+	Extra          *repoExtraPage
+	Tokens         *tokenPage
+	RepoRoot       string
+	RepoTab        string
+	Owner          string
+	OwnerRole      bool
+	Collab         *collabView
 }
 
 func (a *app) render(w http.ResponseWriter, r *http.Request, data pageData, status int) {
+	state, err := a.store.readState()
+	if err != nil {
+		a.webError(w, err)
+		return
+	}
+	data.Site = state.Site.defaults()
+	if data.User != "" {
+		record, err := a.store.readAccount(data.User)
+		data.IsAdmin = err == nil && record.Admin && !record.Disabled
+	}
 	if data.Repo != "" {
 		data.RepoRoot = "/repos/" + data.Owner + "/" + data.Repo
 		data.Clone = "http://" + data.User + "@" + a.addr + "/git/" + data.Owner + "/" + data.Repo + ".git"
@@ -225,12 +300,27 @@ func (a *app) authPage(w http.ResponseWriter, r *http.Request) {
 	data := pageData{View: "login", Title: "登录"}
 	if r.URL.Path == "/register" {
 		data.View, data.Title = "register", "创建账号"
+		state, err := a.store.readState()
+		if err != nil {
+			a.webError(w, err)
+			return
+		}
+		if state.Site.defaults().Registration != "open" {
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			return
+		}
+		users, err := a.store.accountNames()
+		if err != nil {
+			a.webError(w, err)
+			return
+		}
+		data.First = len(users) == 0
 	}
 	if r.Method == http.MethodGet {
 		a.render(w, r, data, http.StatusOK)
 		return
 	}
-	if !acceptMethod(w, r, http.MethodPost) || !readForm(w, r) {
+	if !acceptMethod(w, r, http.MethodPost) {
 		return
 	}
 	name, password := strings.TrimSpace(r.PostForm.Get("username")), r.PostForm.Get("password")
@@ -242,6 +332,9 @@ func (a *app) authPage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !ok {
+			if accountName.MatchString(name) {
+				a.audit(name, "登录失败", "网页")
+			}
 			data.Error = "账号或密码有误。"
 			a.render(w, r, data, http.StatusUnauthorized)
 			return
@@ -259,7 +352,7 @@ func (a *app) authPage(w http.ResponseWriter, r *http.Request) {
 		}
 		record, err := newPasswordRecord(password)
 		if err == nil {
-			err = a.store.createAccount(name, record)
+			data.First, err = a.store.register(name, record)
 		}
 		if errors.Is(err, errExists) {
 			data.Error = "该账号名已被使用。"
@@ -271,10 +364,18 @@ func (a *app) authPage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if data.View == "register" {
+		action := "注册账号"
+		if data.First {
+			action = "初始化管理员"
+		}
+		a.audit(name, action, name)
+	}
 	if err := a.sessions.start(w, r, name); err != nil {
 		a.webError(w, err)
 		return
 	}
+	a.audit(name, "登录", "网页")
 	cookie(w, csrfCookie, "", -1)
 	http.Redirect(w, r, "/repos", http.StatusSeeOther)
 }
@@ -315,6 +416,10 @@ func (a *app) createRepo(w http.ResponseWriter, r *http.Request, username string
 		return
 	}
 	err := a.store.createRepo(r.Context(), a.git, username, name)
+	if errors.Is(err, errRepoLimit) {
+		a.reposPage(w, r, username, name, errRepoLimit.Error(), http.StatusConflict)
+		return
+	}
 	if errors.Is(err, errExists) {
 		a.reposPage(w, r, username, name, "已有同名仓库。", http.StatusConflict)
 		return
@@ -323,6 +428,7 @@ func (a *app) createRepo(w http.ResponseWriter, r *http.Request, username string
 		a.webError(w, err)
 		return
 	}
+	a.audit(username, "新建仓库", username+"/"+name)
 	http.Redirect(w, r, "/repos/"+username+"/"+name, http.StatusSeeOther)
 }
 

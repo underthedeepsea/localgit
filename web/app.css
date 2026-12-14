@@ -537,3 +537,67 @@ body:has(.editor.fullscreen) { overflow: hidden; }
   .top-inner, .account { gap: .6rem; }
   .profile, .file-view-head .path-nav .go-icon { display: none; }
 }
+
+/* Administration */
+.brand-name { overflow: hidden; text-overflow: ellipsis; max-width: 23vw; white-space: nowrap; line-height: 1.3; }
+.admin-link { display: inline-flex; align-items: center; gap: .45rem; color: #c2d0e2; font-size: .88rem; font-weight: 550; }
+.admin-link[aria-current], .admin-link .icon { color: var(--accent); }
+.view-admin .repo-heading h1 { margin-top: .35rem; font-size: 2.15rem; }
+.console .panel-heading a, .console small { font-size: .84rem; }
+.console small { color: var(--muted); }
+.console .success, .console .error { padding: .7rem 1rem; border-radius: .6rem; margin: 0 0 1rem; font-size: .9rem; }
+.success { color: var(--accent); background: var(--accent-paper); }
+.metrics { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 1rem; margin-bottom: 1.4rem; }
+.metrics a { position: relative; display: grid; gap: .72rem; color: var(--ink); padding: 1.3rem 1.45rem; background: linear-gradient(132deg,#172334,#101824 80%); }
+.metrics a:hover { border-color: #438378; }
+.metrics span { color: #c2d1e6; display: flex; gap: .62rem; align-items: center; font-size: .93rem; }
+.metrics .icon { color: var(--accent); width: 1.35rem; height: 1.35rem; }
+.metrics a:nth-child(2) .icon { color: #ae9dfc; }
+.metrics a:nth-child(3) .icon { color: #7dbaff; }
+.metrics strong { font-size: clamp(1.5rem,2.2vw,2rem); line-height: 1.3; font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
+.metrics a:last-child strong { font-size: 1.5rem; color: var(--accent); align-self: center; }
+.events { list-style: none; margin: 0; padding: 0; }
+.events li { display: grid; grid-template-columns: 12.8rem 1fr 1fr 2fr; padding: .96rem 1.3rem; gap: .8rem; align-items: center; font-size: .9rem; overflow-wrap: anywhere; }
+.events time, .events li span:last-child { color: var(--muted); }
+.events time { font: .81rem var(--mono); }
+.events strong { display: flex; gap: .62rem; align-items: center; }
+.events strong::before { content: ""; flex: none; width: .4rem; height: .4rem; background: #71a1c2; border-radius: 50%; }
+.events li:first-child strong::before { background: var(--accent); box-shadow: 0 0 .6rem #58efc399; }
+.events li+li, .admin-row+.admin-row { border-top: 1px solid var(--line); }
+.admin-row, .admin-subject, .admin-actions { display: flex; align-items: center; gap: .9rem; }
+.admin-row { justify-content: space-between; flex-wrap: wrap; padding: 1.15rem; overflow-wrap: anywhere; }
+.admin-subject { min-width: 0; font-size: .96rem; }
+.admin-subject small { display: block; margin-top: .12rem; }
+.admin-subject .state { flex: none; background: #163731; color: var(--accent); font-size: .75rem; border-radius: .42rem; padding: .17rem .5rem; }
+.admin-subject .paused, .quiet.danger { color: #ffadb3; background: #381e2b; border-color: #713340; }
+.quiet.danger:hover { background: #5b2634; }
+.admin-edit summary { cursor: pointer; list-style: none; }
+.admin-edit summary::-webkit-details-marker { display: none; }
+.admin-edit[open] { flex: 1 0 100%; min-width: 0; }
+.admin-edit form { max-width: 35rem; margin-top: .9rem; }
+.preferences { max-width: 42rem; margin-inline: auto; }
+.preferences h1 { font-size: 1.45rem; }
+@media (max-width: 60rem) {
+  .metrics { grid-template-columns: repeat(2,minmax(0,1fr)); gap: .75rem; }
+  .events li { grid-template-columns: 1fr 1.4fr; gap: .35rem .8rem; }
+  .events time { grid-column: 2; grid-row: 1; text-align: right; }
+  .events li span:last-child { text-align: right; }
+}
+@media (max-width: 760px) {
+  .brand-name { max-width: 19vw; }
+  .admin-link span { display: none; }
+  .metrics a { padding: .9rem; gap: .55rem; }
+  .metrics span { font-size: .83rem; }
+  .metrics strong, .metrics a:last-child strong { font-size: 1.34rem; }
+  .metrics small { font-size: .75rem; }
+  .admin-row, .events li { padding: .9rem; }
+  .events time { font-size: .72rem; }
+  .admin-subject { gap: .55rem; }
+  .account .profile { display: flex; }
+}
+@media (max-width: 26rem) {
+  .top-inner { gap: .48rem; }
+  .home-link { padding-left: .54rem; font-size: .8rem; }
+  .account { gap: .7rem; }
+  .admin-subject .avatar { display: none; }
+}

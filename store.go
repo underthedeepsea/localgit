@@ -99,6 +99,10 @@ func openStore(directory string) (*store, error) {
 		s.close()
 		return nil, err
 	}
+	if err = s.recoverTransfer(); err != nil {
+		s.close()
+		return nil, err
+	}
 	return s, nil
 }
 
@@ -171,6 +175,13 @@ func (s *store) readAccount(name string) (passwordRecord, error) {
 }
 
 func (s *store) createAccount(name string, record passwordRecord) error {
+	s.accounts.Lock()
+	defer s.accounts.Unlock()
+	return s.writeAccount(name, record, false)
+}
+
+// Creation and replacement share one atomic file write. Callers serialize updates.
+func (s *store) writeAccount(name string, record passwordRecord, replace bool) error {
 	if !accountName.MatchString(name) {
 		return fs.ErrInvalid
 	}
@@ -190,10 +201,12 @@ func (s *store) createAccount(name string, record passwordRecord) error {
 		return err
 	}
 
-	s.accounts.Lock()
-	defer s.accounts.Unlock()
 	path := s.accountPath(name)
-	if err := checkAbsent(path); err != nil {
+	if !replace {
+		if err := checkAbsent(path); err != nil {
+			return err
+		}
+	} else if _, err := s.readAccount(name); err != nil {
 		return err
 	}
 	return os.Rename(file.Name(), path)
@@ -259,6 +272,13 @@ func (s *store) createRepo(ctx context.Context, git gitTools, owner, name string
 		return err
 	}
 	if err := checkAbsent(path); err != nil {
+		return err
+	}
+	state, err := s.readState()
+	if err != nil {
+		return err
+	}
+	if err = s.checkRepoCount(owner, state.Site.RepoLimit); err != nil {
 		return err
 	}
 	return os.Rename(tmp, path)

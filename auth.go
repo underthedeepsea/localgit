@@ -22,8 +22,10 @@ const (
 )
 
 type passwordRecord struct {
-	Salt []byte `json:"salt"`
-	Hash []byte `json:"hash"`
+	Admin    bool   `json:"admin,omitempty"`
+	Disabled bool   `json:"disabled,omitempty"`
+	Salt     []byte `json:"salt"`
+	Hash     []byte `json:"hash"`
 }
 
 func newPasswordRecord(password string) (passwordRecord, error) {
@@ -63,12 +65,16 @@ func (a *app) authenticate(name, password string) (bool, error) {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return false, err
 	}
-	found := err == nil && len(record.Salt) == 16 && len(record.Hash) == sha256.Size
+	found := err == nil && !record.Disabled && len(record.Salt) == 16 && len(record.Hash) == sha256.Size
 	if !found {
 		record = passwordRecord{Salt: make([]byte, 16), Hash: make([]byte, sha256.Size)}
 	}
-	hash := passwordHash([]byte(password), record.Salt, passwordRounds)
-	return subtle.ConstantTimeCompare(hash[:], record.Hash) == 1 && found, nil
+	return record.matches(password) && found, nil
+}
+
+func (record passwordRecord) matches(value string) bool {
+	hash := passwordHash([]byte(value), record.Salt, passwordRounds)
+	return subtle.ConstantTimeCompare(hash[:], record.Hash) == 1
 }
 
 type session struct {
@@ -110,6 +116,16 @@ func (s *sessionStore) user(r *http.Request) string {
 	}
 	delete(s.entries, key)
 	return ""
+}
+
+func (s *sessionStore) invalidate(user string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for key, entry := range s.entries {
+		if entry.username == user {
+			delete(s.entries, key)
+		}
+	}
 }
 
 func (s *sessionStore) forget(r *http.Request) {

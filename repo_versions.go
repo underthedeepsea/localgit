@@ -154,9 +154,6 @@ func (a *app) repoExtras(w http.ResponseWriter, r *http.Request, user, owner, na
 				a.notFound(w, r, user)
 				return
 			}
-			if !readForm(w, r) {
-				return
-			}
 			if err := a.createRelease(ctx, repo, owner+"/"+name, user, r.PostForm); errors.Is(err, errObjectMissing) {
 				page.Error = "选择已有且指向提交的标签，并填写标题（最多 120 字）。"
 			} else if errors.Is(err, errExists) {
@@ -165,6 +162,7 @@ func (a *app) repoExtras(w http.ResponseWriter, r *http.Request, user, owner, na
 				a.webError(w, err)
 				return
 			} else {
+				a.audit(user, "创建发布", owner+"/"+name)
 				http.Redirect(w, r, extraURL(root, "tags", nil), http.StatusSeeOther)
 				return
 			}

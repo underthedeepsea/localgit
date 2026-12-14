@@ -72,6 +72,15 @@ do
         exit 1
     fi
 done
+# receive-pack keeps incoming objects in a quarantine directory under objects.
+if [ "$LOCALGIT_MAX_MIB" -gt 0 ]; then
+    usage=$(du -sk ./objects) || exit 1
+    set -- $usage
+    if [ "$1" -gt "$((LOCALGIT_MAX_MIB * 1024))" ]; then
+        echo "Orbit: repository object storage exceeds the configured limit." >&2
+        exit 1
+    fi
+fi
 exit 0
 `
 

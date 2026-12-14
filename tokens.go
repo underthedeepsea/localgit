@@ -34,9 +34,6 @@ func (a *app) tokensPage(w http.ResponseWriter, r *http.Request, user string) {
 	page := &tokenPage{}
 	status := http.StatusOK
 	if r.Method == http.MethodPost {
-		if !readForm(w, r) {
-			return
-		}
 		var err error
 		switch r.PostForm.Get("action") {
 		case "create":
@@ -52,6 +49,7 @@ func (a *app) tokensPage(w http.ResponseWriter, r *http.Request, user string) {
 				return nil
 			})
 			if err == nil {
+				a.audit(user, "撤销令牌", user)
 				http.Redirect(w, r, "/settings/tokens", http.StatusSeeOther)
 				return
 			}
@@ -126,6 +124,7 @@ func (a *app) createToken(user, name, scope, key string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	a.audit(user, "创建令牌", scope+" "+key)
 	return secret, nil
 }
 

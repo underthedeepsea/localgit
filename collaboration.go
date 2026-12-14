@@ -115,12 +115,21 @@ func (a *app) collabPage(w http.ResponseWriter, r *http.Request, user, owner, na
 			a.notFound(w, r, user)
 			return
 		}
-		if !readForm(w, r) {
-			return
-		}
 		var next int
 		next, err = a.editCollaboration(ctx, repo, key, user, owner, view, id, r.PostForm)
 		if err == nil {
+			action := map[string]string{"member": "变更成员权限", "protect": "调整分支保护", "merge": "合并请求", "create": "创建", "comment": "发表评论", "line-comment": "行内评论", "close": "关闭", "reopen": "重新打开", "refresh": "更新比较"}[r.PostForm.Get("action")]
+			target := key
+			if view == "settings" {
+				if r.PostForm.Get("action") == "member" {
+					target += " · " + r.PostForm.Get("username") + " · " + r.PostForm.Get("role")
+				} else {
+					target += " · " + r.PostForm.Get("enabled")
+				}
+			} else {
+				target += fmt.Sprintf(" · %s #%d", view, next)
+			}
+			a.audit(user, action, target)
 			http.Redirect(w, r, entryURL(root, view, next), http.StatusSeeOther)
 			return
 		}
@@ -300,7 +309,7 @@ func (a *app) mergeStoredPull(ctx context.Context, repo repository, key, user, o
 	if form.Get("base_oid") != pull.BaseOID || form.Get("head_oid") != pull.HeadOID {
 		return userCollab(errStalePull)
 	}
-	return repo.mergePull(ctx, pull, user, a.store.lock)
+	return repo.mergePull(ctx, pull, user, a.store.lock, state.Site.ObjectMiB)
 }
 
 func (a *app) changeRepoPolicy(ctx context.Context, repo repository, policy *repoPolicy, owner, action string, form url.Values) error {

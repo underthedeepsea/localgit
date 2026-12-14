@@ -13,9 +13,13 @@ const metadataFilename = "state.json"
 const metadataLimit = 32 << 20
 
 type serviceState struct {
-	Releases map[string]map[string]releaseRecord
-	Tokens   map[string]accessToken
-	Repos    map[string]*repoPolicy
+	TransferVersion uint64           `json:",omitempty"`
+	Site            siteSettings     `json:",omitempty"`
+	Audit           []auditEvent     `json:",omitempty"`
+	Moving          *ownershipChange `json:",omitempty"`
+	Releases        map[string]map[string]releaseRecord
+	Tokens          map[string]accessToken
+	Repos           map[string]*repoPolicy
 }
 
 type releaseRecord struct {
@@ -23,6 +27,14 @@ type releaseRecord struct {
 }
 
 func (s *store) readState() (serviceState, error) {
+	state, err := s.rawState()
+	if err == nil && state.Moving != nil {
+		return serviceState{}, errors.New("incomplete transfer: restart to recover")
+	}
+	return state, err
+}
+
+func (s *store) rawState() (serviceState, error) {
 	var state serviceState
 	file, err := os.Open(filepath.Join(s.root, metadataFilename))
 	if errors.Is(err, fs.ErrNotExist) {
@@ -53,6 +65,10 @@ func (s *store) changeState(edit func(*serviceState) error) error {
 	if err = edit(&state); err != nil {
 		return err
 	}
+	return s.saveState(state)
+}
+
+func (s *store) saveState(state serviceState) error {
 	data, err := json.Marshal(state)
 	if err != nil {
 		return err

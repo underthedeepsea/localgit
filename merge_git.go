@@ -84,7 +84,7 @@ func (repo repository) mergeMarkers(ctx context.Context) (map[int]string, error)
 	return result, nil
 }
 
-func (repo repository) mergePull(ctx context.Context, pull pullRecord, actor string, dataLock *os.File) error {
+func (repo repository) mergePull(ctx context.Context, pull pullRecord, actor string, dataLock *os.File, objectMiB int) error {
 	current := pull
 	if err := repo.refreshPull(ctx, &current); err != nil {
 		return err
@@ -124,6 +124,15 @@ func (repo repository) mergePull(ctx context.Context, pull pullRecord, actor str
 		next = strings.TrimSpace(string(data))
 		if !validOID(next) {
 			return errors.New("invalid Git merge commit")
+		}
+	}
+	if objectMiB > 0 {
+		used, err := storageKiB(ctx, repo.dir+"/objects")
+		if err != nil {
+			return err
+		}
+		if used > int64(objectMiB)*1024 {
+			return userCollab(errors.New("仓库的 Git 对象已超过容量上限，无法更新分支。"))
 		}
 	}
 	return repo.updateMergeRefs(ctx, pull, next, dataLock)

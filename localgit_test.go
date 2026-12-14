@@ -179,6 +179,27 @@ func TestRealGitWorkflow(t *testing.T) {
 	}
 	clientGit(source, "add", "data.bin")
 	clientGit(source, "commit", "-qm", "first")
+	// Count incoming objects in quarantine before the reference is updated.
+	setLimit := func(mib int) {
+		t.Helper()
+		if err := s.changeState(func(state *serviceState) error {
+			state.Site.ObjectMiB = mib
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setLimit(1)
+	rejected := exec.Command(g.git, "-c", "credential.helper=", "push", "origin", "HEAD:refs/heads/main")
+	rejected.Dir = source
+	rejected.Env = append(append([]string{}, g.env...), "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS="+askpass)
+	if out, err := rejected.CombinedOutput(); err == nil || !strings.Contains(string(out), "storage exceeds") {
+		t.Fatalf("quota did not reject oversized push: %v %s", err, out)
+	}
+	if refs := clientGit(s.repoPath("alice", "project"), "for-each-ref"); refs != "" {
+		t.Fatal("quota rejection updated refs")
+	}
+	setLimit(8)
 	clientGit(source, "-c", "http.postBuffer=65536", "push", "origin", "HEAD:refs/heads/main")
 	if atomic.LoadInt32(&chunked) == 0 {
 		t.Fatal("expected the first push to reach the server as a chunked request")

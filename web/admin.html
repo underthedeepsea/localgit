@@ -1,0 +1,151 @@
+{{define "admin-page"}}
+<div class="sky">
+  <div class="shell repo-heading">
+    <div><span class="local">系统管理员 · {{.User}}</span><h1>管理中心</h1></div>
+  </div>
+</div>
+<div class="repo-nav">
+  <nav class="shell repo-tabs" aria-label="系统管理">
+    <a href="/admin" {{if eq .Admin.View "overview"}}aria-current="page"{{end}}>{{template "icon" "repos"}}系统概览</a>
+    <a href="/admin?view=users" {{if eq .Admin.View "users"}}aria-current="page"{{end}}>{{template "icon" "users"}}用户管理</a>
+    <a href="/admin?view=repos" {{if eq .Admin.View "repos"}}aria-current="page"{{end}}>{{template "icon" "disk"}}仓库管理</a>
+    <a href="/admin?view=audit" {{if eq .Admin.View "audit"}}aria-current="page"{{end}}>{{template "icon" "history"}}审计日志</a>
+    <a href="/admin?view=settings" {{if eq .Admin.View "settings"}}aria-current="page"{{end}}>{{template "icon" "settings"}}系统设置</a>
+  </nav>
+</div>
+<main id="main" class="shell workspace console">
+  {{with .Admin.Error}}<p class="error" role="alert">{{.}}</p>{{end}}
+  {{with .Admin.Success}}<p class="success" role="status">{{.}}</p>{{end}}
+  {{if eq .Admin.View "overview"}}
+  <section class="metrics" aria-label="站点统计">
+    <a href="/admin?view=users" class="panel"><span>{{template "icon" "users"}}用户总数</span><strong>{{len .Admin.Users}}</strong><small>{{.Admin.Admins}} 位管理员 · {{.Admin.Disabled}} 个已禁用</small></a>
+    <a href="/admin?view=repos" class="panel"><span>{{template "icon" "code"}}私有仓库</span><strong>{{len .Admin.Repos}}</strong><small>{{if .Site.RepoLimit}}每人最多 {{.Site.RepoLimit}} 个{{else}}建仓数量不限{{end}}</small></a>
+    <a href="/admin?view=repos" class="panel"><span>{{template "icon" "disk"}}仓库磁盘占用</span><strong>{{.Admin.Storage}}</strong><small>{{if .Site.ObjectMiB}}每库对象上限 {{.Site.ObjectMiB}} MiB{{else}}仓库容量不限{{end}}</small></a>
+    <a href="/admin?view=settings" class="panel"><span>{{template "icon" "shield"}}注册方式</span><strong>{{if eq .Site.Registration "open"}}开放注册{{else if eq .Site.Registration "admin"}}仅管理员{{else}}暂停注册{{end}}</strong><small>调整注册和容量设置 ↗</small></a>
+  </section>
+  {{template "events" .Admin}}
+  {{else if eq .Admin.View "audit"}}
+  {{template "events" .Admin}}
+  {{else if eq .Admin.View "users"}}
+  <div class="repo-layout">
+    <section class="panel">
+      <div class="panel-heading"><h2>站点用户</h2><span class="count">{{len .Admin.Users}}</span></div>
+      {{range .Admin.Users}}
+      <article class="admin-row">
+        <div class="admin-subject"><span class="avatar" aria-hidden="true">{{initial .Name}}</span><div><strong>{{.Name}}</strong><small>{{if .Admin}}系统管理员{{else}}普通用户{{end}} · {{.Count}} 个仓库</small></div>
+          <span class="state {{if .Disabled}}paused{{end}}">{{if .Disabled}}已禁用{{else}}正常{{end}}</span>
+        </div>
+        {{if .Admin}}
+          {{if eq .Name $.User}}<a class="quiet" href="/settings/password">账号设置</a>{{end}}
+        {{else}}
+        <details class="admin-edit">
+          <summary class="quiet">管理<span class="disclosure"></span></summary>
+          <form method="post" action="/admin?view=users" class="stack">
+            <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="username" value="{{.Name}}">
+            {{if .Disabled}}
+            <button class="quiet" name="action" value="enable" type="submit" formnovalidate>重新启用 {{.Name}}</button>
+            {{end}}
+            <div><label for="reset-{{.Name}}">为 {{.Name}} 设置新密码</label>
+              <input type="password" id="reset-{{.Name}}" name="password" minlength="12" maxlength="256" autocomplete="new-password" placeholder="仅重置时填写，至少 12 字节">
+            </div>
+            <div><label for="check-{{.Name}}">确认你的管理员密码</label><input type="password" id="check-{{.Name}}" name="current" required autocomplete="current-password"></div>
+            <p class="hint">重置密码或禁用会使该用户的所有会话和 Git 令牌失效。</p>
+            <div class="admin-actions">
+              <button class="quiet" name="action" value="reset" type="submit">重置密码</button>
+              {{if not .Disabled}}<button class="quiet danger" name="action" value="disable" type="submit">禁用账号</button>{{end}}
+            </div>
+          </form>
+        </details>
+        {{end}}
+      </article>
+      {{end}}
+    </section>
+    <section class="panel create-panel">
+      <h2>创建普通用户</h2>
+      {{if eq .Site.Registration "closed"}}<p class="hint">已暂停新增账号。可在<a href="/admin?view=settings">系统设置</a>调整。</p>
+      {{else}}
+      <form action="/admin?view=users" method="post" class="stack">
+        <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="create">
+        <div><label for="username">账号名</label><input id="username" name="username" required minlength="3" maxlength="32" autocomplete="off" placeholder="小写字母、数字、连字符"></div>
+        <div><label for="initial-pass">初始密码</label><input type="password" id="initial-pass" name="password" minlength="12" maxlength="256" required autocomplete="new-password" placeholder="至少 12 字节"></div>
+        <button type="submit" class="primary">{{template "icon" "plus"}}创建用户</button>
+      </form>
+      {{end}}
+    </section>
+  </div>
+  {{else if eq .Admin.View "repos"}}
+  <section class="panel">
+    <div class="panel-heading"><div><h2>全站仓库</h2><p class="hint">仅展示仓库路径和磁盘占用。查看源码仍需仓库授权。</p></div><span class="count">{{len .Admin.Repos}}</span></div>
+    {{range .Admin.Repos}}
+    {{$repo := .}}
+    <article class="admin-row">
+      <div class="admin-subject"><span class="repo-glyph">{{template "icon" "lock"}}</span><div><strong>{{.Key}}</strong><small>{{.Size}}</small></div></div>
+      <details class="admin-edit">
+        <summary class="quiet">转移所有权<span class="disclosure"></span></summary>
+        <form action="/admin?view=repos" method="post" class="stack">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="action" value="transfer"><input type="hidden" name="version" value="{{$.Admin.TransferVersion}}"><input type="hidden" name="repo" value="{{.Key}}">
+          <p class="hint">仓库地址将改变，原所有者失去访问权。协作者、工单、合并请求和发布一并转移，仓库专用令牌会失效。</p>
+          <label>新所有者<select name="username" required><option value="">请选择用户</option>{{range $.Admin.Users}}{{if and (not .Disabled) (ne .Name $repo.Owner)}}<option value="{{.Name}}">{{.Name}}</option>{{end}}{{end}}</select></label>
+          <label>输入 {{.Key}} 确认<input name="confirm" required autocomplete="off"></label>
+          <label>管理员密码<input type="password" name="current" required autocomplete="current-password"></label>
+          <button type="submit" class="quiet danger">确认转移</button>
+        </form>
+      </details>
+    </article>
+    {{else}}<p class="preview-notice">还没有仓库。</p>{{end}}
+  </section>
+  {{else if eq .Admin.View "settings"}}
+  <section class="panel create-panel preferences">
+    <h2>系统设置</h2>
+    <form class="stack" method="post" action="/admin?view=settings">
+      <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="settings">
+      <div><label for="site">站点名称</label><input id="site" name="site" value="{{.Site.Name}}" required maxlength="24"></div>
+      <div><label for="registration">注册方式</label>
+        <select id="registration" name="registration">
+          <option value="open" {{if eq .Site.Registration "open"}}selected{{end}}>开放注册</option>
+          <option value="admin" {{if eq .Site.Registration "admin"}}selected{{end}}>仅管理员创建账号</option>
+          <option value="closed" {{if eq .Site.Registration "closed"}}selected{{end}}>暂停新增账号</option>
+        </select>
+        <p class="hint">暂停时，管理员也无法通过网页创建账号。现有账号可继续登录。</p>
+      </div>
+      <div><label for="repos">每位用户的仓库数量上限</label><input id="repos" name="repos" type="number" min="0" max="100000" required value="{{.Site.RepoLimit}}"></div>
+      <div><label for="size">单个仓库的 Git 对象容量上限（MiB）</label><input id="size" type="number" name="size" min="0" max="1048576" required value="{{.Site.ObjectMiB}}">
+        <p class="hint">两项填 0 表示不限。现有仓库会保留，超限后无法继续推送或合并。</p>
+      </div>
+      <button class="primary" type="submit">保存设置</button>
+    </form>
+  </section>
+  {{end}}
+</main>
+{{end}}
+
+{{define "events"}}
+<section class="panel">
+  <div class="panel-heading"><h2>{{if eq .View "overview"}}近期活动{{else}}审计日志{{end}}</h2>
+    {{if eq .View "overview"}}<a href="/admin?view=audit">全部日志 →</a>{{else}}<small>保留最近 500 条</small>{{end}}
+  </div>
+  <ul class="events">
+    {{range .Events}}
+    <li><time>{{.Date}}</time><strong>{{.Actor}}</strong><span>{{.Action}}</span><span>{{.Target}}</span></li>
+    {{else}}<li>暂无活动</li>{{end}}
+  </ul>
+</section>
+{{end}}
+
+{{define "password-page"}}
+<main id="main" class="shell workspace">
+  <section class="panel create-panel preferences">
+    <h1>账号设置</h1>
+    <p class="hint">{{.User}} · {{if .IsAdmin}}系统管理员{{else}}普通用户{{end}}</p>
+    {{if .Error}}<p role="alert" class="error">{{.Error}}</p>{{end}}
+    <form class="stack" action="/settings/password" method="post">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <div><label for="old">当前密码</label><input id="old" type="password" name="current" required autocomplete="current-password"></div>
+      <div><label for="next">新密码</label><input id="next" type="password" name="password" required autocomplete="new-password" minlength="12" maxlength="256"></div>
+      <div><label for="repeat">再次输入新密码</label><input id="repeat" type="password" name="repeat" required autocomplete="new-password" minlength="12" maxlength="256"></div>
+      <p class="hint">修改后所有登录会话和 Git 访问令牌都会失效，请用新密码重新登录。</p>
+      <button class="primary" type="submit">修改密码</button>
+    </form>
+  </section>
+</main>
+{{end}}
