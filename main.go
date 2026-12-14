@@ -64,6 +64,12 @@ func run(address, directory string) error {
 	}
 	defer listener.Close()
 	app := newApp(store, git, listener.Addr().String(), log.New(os.Stderr, "localgit: ", log.LstdFlags))
+	if err = app.expireTrash(time.Now()); err != nil {
+		return err
+	}
+	stopTrash, trashDone := make(chan struct{}), make(chan struct{})
+	go app.trashWorker(stopTrash, trashDone)
+	defer func() { close(stopTrash); <-trashDone }()
 	server := &http.Server{
 		Handler:           app,
 		ReadHeaderTimeout: 5 * time.Second,

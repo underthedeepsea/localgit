@@ -9,6 +9,7 @@
     <a href="/admin" {{if eq .Admin.View "overview"}}aria-current="page"{{end}}>{{template "icon" "repos"}}系统概览</a>
     <a href="/admin?view=users" {{if eq .Admin.View "users"}}aria-current="page"{{end}}>{{template "icon" "users"}}用户管理</a>
     <a href="/admin?view=repos" {{if eq .Admin.View "repos"}}aria-current="page"{{end}}>{{template "icon" "disk"}}仓库管理</a>
+    <a href="/admin?view=trash" {{if eq .Admin.View "trash"}}aria-current="page"{{end}}>{{template "icon" "trash"}}回收站</a>
     <a href="/admin?view=audit" {{if eq .Admin.View "audit"}}aria-current="page"{{end}}>{{template "icon" "history"}}审计日志</a>
     <a href="/admin?view=settings" {{if eq .Admin.View "settings"}}aria-current="page"{{end}}>{{template "icon" "settings"}}系统设置</a>
   </nav>
@@ -26,6 +27,8 @@
   {{template "events" .Admin}}
   {{else if eq .Admin.View "audit"}}
   {{template "events" .Admin}}
+  {{else if eq .Admin.View "trash"}}
+  {{template "trash-list" .}}
   {{else if eq .Admin.View "users"}}
   <div class="repo-layout">
     <section class="panel">
@@ -55,6 +58,7 @@
               {{if not .Disabled}}<button class="quiet danger" name="action" value="disable" type="submit">禁用账号</button>{{end}}
             </div>
           </form>
+          {{template "retire-account" ($.AccountControls .Name .Owned)}}
         </details>
         {{end}}
       </article>
@@ -79,17 +83,18 @@
     {{range .Admin.Repos}}
     {{$repo := .}}
     <article class="admin-row">
-      <div class="admin-subject"><span class="repo-glyph">{{template "icon" "lock"}}</span><div><strong>{{.Key}}</strong><small>{{.Size}}</small></div></div>
+      <div class="admin-subject"><span class="repo-glyph">{{template "icon" "lock"}}</span><div><strong>{{.Key}}{{if .Archived}}<span class="archive-badge">已归档</span>{{end}}</strong><small>{{.Size}}</small></div></div>
       <details class="admin-edit">
-        <summary class="quiet">转移所有权<span class="disclosure"></span></summary>
+        <summary class="quiet">管理仓库<span class="disclosure"></span></summary>
         <form action="/admin?view=repos" method="post" class="stack">
           <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="action" value="transfer"><input type="hidden" name="version" value="{{$.Admin.TransferVersion}}"><input type="hidden" name="repo" value="{{.Key}}">
-          <p class="hint">仓库地址将改变，原所有者失去访问权。协作者、工单、合并请求和发布一并转移，仓库专用令牌会失效。</p>
+          <h3>转移所有权</h3><p class="hint">仓库地址将改变，原所有者失去访问权。协作者、工单、合并请求和发布一并转移，仓库专用令牌会失效。</p>
           <label>新所有者<select name="username" required><option value="">请选择用户</option>{{range $.Admin.Users}}{{if and (not .Disabled) (ne .Name $repo.Owner)}}<option value="{{.Name}}">{{.Name}}</option>{{end}}{{end}}</select></label>
           <label>输入 {{.Key}} 确认<input name="confirm" required autocomplete="off"></label>
           <label>管理员密码<input type="password" name="current" required autocomplete="current-password"></label>
           <button type="submit" class="quiet danger">确认转移</button>
         </form>
+        {{template "repo-controls" ($.Controls .Key .Archived)}}
       </details>
     </article>
     {{else}}<p class="preview-notice">还没有仓库。</p>{{end}}
@@ -146,6 +151,7 @@
       <p class="hint">修改后所有登录会话和 Git 访问令牌都会失效，请用新密码重新登录。</p>
       <button class="primary" type="submit">修改密码</button>
     </form>
+    {{if not .IsAdmin}}{{template "retire-account" (.AccountControls .User .Owned)}}{{end}}
   </section>
 </main>
 {{end}}

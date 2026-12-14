@@ -10,10 +10,13 @@ import (
 )
 
 type repoPolicy struct {
-	Members   map[string]string
-	Protected bool
-	Issues    []issueRecord
-	Pulls     []pullRecord
+	Description string   `json:",omitempty"`
+	Topics      []string `json:",omitempty"`
+	Archived    bool     `json:",omitempty"`
+	Members     map[string]string
+	Protected   bool
+	Issues      []issueRecord
+	Pulls       []pullRecord
 }
 
 func roleFor(policy *repoPolicy, user, owner string) string {
@@ -57,7 +60,7 @@ func (repo repository) defaultRef(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	ref := strings.TrimSpace(string(output))
+	ref := strings.TrimSuffix(string(output), "\n")
 	if !strings.HasPrefix(ref, "refs/heads/") {
 		return "", errors.New("repository HEAD is not a branch")
 	}

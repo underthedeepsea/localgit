@@ -43,7 +43,7 @@
     <section class="panel create-panel">
       <h2>创建发布</h2>
       <form action="{{.Root}}?view=tags" method="post" class="stack">
-        <input type="hidden" name="csrf" value="{{$.CSRF}}">
+        <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="version" value="{{$.Version}}">
         <div><label for="release-tag">已有标签</label>
           <select id="release-tag" name="tag" required><option value="">选择标签</option>{{range .Tags}}{{if .Commit}}<option value="{{.Name}}">{{.Label}}</option>{{end}}{{end}}</select>
         </div>

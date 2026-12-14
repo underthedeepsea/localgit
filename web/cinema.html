@@ -1,0 +1,40 @@
+{{define "wordmark"}}
+<svg class="wordmark" aria-hidden="true" viewBox="0 0 298 36" fill="none" stroke="currentColor" stroke-width="5.4">
+  <rect x="3" y="3.4" width="48" height="29" rx="14.5"/>
+  <path d="M76 35V3.4h33a8.5 8.5 0 1 1 0 17H76m25 0L118 34"/>
+  <path d="M144 3.4h34a7.3 7.3 0 1 1 0 14.6h2a7.2 7.2 0 1 1 0 14.4h-36Z M144 18h34"/>
+  <path d="M215 1v34m28-31.6h55M270.5 4v31"/>
+</svg>
+{{end}}
+
+{{define "scene"}}
+<div class="space" aria-hidden="true">
+  <div class="space-image"></div>
+  <canvas class="particles"></canvas>
+  <div class="shade"></div>
+  <div class="shutter"></div>
+</div>
+<dialog class="panorama" id="panorama" aria-label="全景模式">
+  <div class="panorama-head">
+    {{template "wordmark"}}
+    <button type="button" class="film-button end-show" aria-label="退出全景" title="退出全景 (Esc)">{{template "icon" "shrink"}}</button>
+  </div>
+  <div class="panorama-footer">
+    <div><span class="scene-code">ORBIT &nbsp; / &nbsp; 01</span><h2 class="scene-name">星门晨曦</h2></div>
+    <div class="film-controls">{{template "scene-switch"}}{{template "motion-button"}}</div>
+  </div>
+</dialog>
+{{end}}
+{{define "motion-button"}}
+<button type="button" class="film-button motion-button" title="暂停动效" aria-label="暂停动效" hidden>{{template "icon" "pause"}}{{template "icon" "play"}}</button>
+{{end}}
+{{define "scene-switch"}}
+<button type="button" class="film-button scene-switch" aria-label="切换场景" title="切换场景" hidden>{{template "icon" "switch"}}</button>
+{{end}}
+{{define "viewer"}}
+<div class="film-controls scene-toolbar" hidden>
+  <span class="scene-title"><span class="scene-index">01</span><span class="scene-name">星门晨曦</span></span>
+  {{template "scene-switch"}}
+  <button class="film-button enter-show" type="button" title="全景模式" aria-label="全景模式">{{template "icon" "expand"}}</button>
+</div>
+{{end}}

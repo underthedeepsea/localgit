@@ -115,13 +115,17 @@ func (a *app) gitHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := owner + "/" + name
-	role, _, err := a.store.repoAccess(username, owner, name)
+	role, policy, err := a.store.repoAccess(username, owner, name)
 	if err != nil {
 		a.gitError(w, err)
 		return
 	}
 	if role == "" {
 		http.NotFound(w, r)
+		return
+	}
+	if policy != nil && policy.Archived && (action == "git-receive-pack" || query == "service=git-receive-pack") {
+		http.Error(w, "Repository is archived", http.StatusForbidden)
 		return
 	}
 	if (scope == "read" || !canWrite(role)) && (action == "git-receive-pack" || query == "service=git-receive-pack") {
@@ -199,7 +203,7 @@ func (a *app) gitHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		if !ok || !canWrite(role) || scope == "read" {
+		if !ok || !canWrite(role) || scope == "read" || (policy != nil && policy.Archived) {
 			http.Error(w, "Git write permission was revoked", http.StatusForbidden)
 			return
 		}

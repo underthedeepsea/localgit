@@ -16,12 +16,14 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 )
 
 //go:embed web/*
 var assets embed.FS
 
 var pages = template.Must(template.New("page.html").Funcs(template.FuncMap{
+	"topicList": func(values []string) string { return strings.Join(values, ", ") },
 	"initial": func(name string) string {
 		for _, first := range strings.TrimSpace(name) {
 			return strings.ToUpper(string(first))
@@ -91,7 +93,7 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	switch r.URL.Path {
-	case "/static/app.css", "/static/app.js", "/static/source.js", "/static/orbit.jpg", "/static/orbit.svg":
+	case "/static/cinema.css", "/static/cinema.js", "/static/gateway.jpg", "/static/app.css", "/static/app.js", "/static/source.js", "/static/orbit.jpg", "/static/orbit.svg":
 		if !acceptMethod(w, r, http.MethodGet) {
 			return
 		}
@@ -111,7 +113,7 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response := &pageWriter{ResponseWriter: w}
-	if r.Method == http.MethodPost && (r.URL.Path == "/admin" || r.URL.Path == "/settings/password") {
+	if r.Method == http.MethodPost && (r.URL.Path == "/lifecycle" || r.URL.Path == "/admin" || r.URL.Path == "/settings/password") {
 		a.gate.Lock()
 		response.unlock = a.gate.Unlock
 	} else {
@@ -136,6 +138,10 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	switch r.URL.Path {
+	case "/trash":
+		a.trashPage(w, r, username)
+	case "/lifecycle":
+		a.lifecyclePage(w, r, username)
 	case "/admin":
 		a.adminPage(w, r, username)
 	case "/settings/password":
@@ -227,6 +233,12 @@ func readForm(w http.ResponseWriter, r *http.Request) bool {
 }
 
 type pageData struct {
+	Version        uint64
+	Profile        *repoPolicy
+	Profiles       map[string]*repoPolicy
+	Trash          []trashItem
+	Owned          int
+	Saved          bool
 	Site           siteSettings
 	IsAdmin, First bool
 	Admin          *adminView
@@ -259,20 +271,41 @@ func (a *app) render(w http.ResponseWriter, r *http.Request, data pageData, stat
 		return
 	}
 	data.Site = state.Site.defaults()
+	if data.Admin != nil {
+		data.Trash = data.Admin.Trash
+	}
+	data.Version = state.TransferVersion
+	data.Saved = r.URL.Query().Get("saved") == "1"
+	if data.View == "password" {
+		names, err := a.store.listRepos(data.User)
+		if err != nil {
+			a.webError(w, err)
+			return
+		}
+		data.Owned = len(names) + len(state.trashItems(data.User, false, time.Now()))
+	}
+	if data.View == "repos" {
+		data.Profiles = state.Repos
+	}
 	if data.User != "" {
 		record, err := a.store.readAccount(data.User)
 		data.IsAdmin = err == nil && record.Admin && !record.Disabled
 	}
 	if data.Repo != "" {
+		data.Profile = state.Repos[data.Owner+"/"+data.Repo]
+		if data.Profile == nil {
+			data.Profile = &repoPolicy{}
+		}
 		data.RepoRoot = "/repos/" + data.Owner + "/" + data.Repo
 		data.Clone = "http://" + data.User + "@" + a.addr + "/git/" + data.Owner + "/" + data.Repo + ".git"
+		data.OwnerRole = data.User != "" && data.User == data.Owner
 		data.RepoTab = "code"
 		switch {
 		case data.Extra != nil:
 			data.RepoTab = data.Extra.View
 		case data.Collab != nil:
 			data.RepoTab = data.Collab.View
-			data.OwnerRole = data.Collab.Owner
+
 		case data.Browser != nil && (data.Browser.HistoryView || data.Browser.DetailView):
 			data.RepoTab = "history"
 		case data.Browser == nil:
@@ -287,7 +320,7 @@ func (a *app) render(w http.ResponseWriter, r *http.Request, data pageData, stat
 	}
 	data.CSRF = csrf
 	var buffer bytes.Buffer
-	if err := pages.Execute(&buffer, data); err != nil {
+	if err := pages.Execute(&buffer, &data); err != nil {
 		a.webError(w, err)
 		return
 	}

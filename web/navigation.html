@@ -3,7 +3,9 @@
   <div class="shell repo-heading">
     <div class="repo-identity">
       <div class="owner">{{.Owner}}</div>
-      <div class="repo-name"><h1><a href="{{.RepoRoot}}">{{.Repo}}</a></h1><span class="private">{{template "icon" "lock"}}私有</span></div>
+      <div class="repo-name"><h1><a href="{{.RepoRoot}}">{{.Repo}}</a></h1><span class="private">{{template "icon" "lock"}}私有</span>{{if .Profile.Archived}}<span class="archive-badge">{{template "icon" "archive"}}已归档 · 只读</span>{{end}}</div>
+      {{if eq .RepoTab "code"}}{{with .Profile.Description}}<p class="repo-desc">{{.}}</p>{{end}}
+      {{if .Profile.Topics}}<div class="topics">{{range .Profile.Topics}}<span>{{.}}</span>{{end}}</div>{{end}}{{end}}
     </div>
     {{if or .Browser .Collab .Extra}}
     <details class="clone-menu">

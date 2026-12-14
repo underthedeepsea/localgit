@@ -1,0 +1,106 @@
+{{define "lifecycle-fields"}}
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="version" value="{{.Version}}">
+{{if .Admin}}<input type="hidden" name="source" value="admin">{{end}}
+{{end}}
+
+{{define "repo-profile"}}
+<section class="panel create-panel">
+  <h2>仓库资料</h2>
+  <form class="stack" method="post" action="/lifecycle">
+    {{template "lifecycle-fields" .}}
+    <input type="hidden" name="action" value="profile"><input type="hidden" name="repo" value="{{.Owner}}/{{.Repo}}">
+    <div><label for="description">描述</label><textarea id="description" name="description" maxlength="240" rows="3" placeholder="简短介绍这个项目">{{.Profile.Description}}</textarea></div>
+    <div><label for="topics">主题标签</label><input id="topics" name="topics" value="{{topicList .Profile.Topics}}" placeholder="go, cli, tools"><p class="hint">用逗号分隔，最多 10 个。与 Git 版本标签独立。</p></div>
+    <button class="primary" type="submit">保存资料</button>
+  </form>
+</section>
+{{end}}
+
+{{define "confirm-repo"}}
+<input type="hidden" name="repo" value="{{.}}">
+<label>输入 <code>{{.}}</code> 确认<input name="confirm" required autocomplete="off" spellcheck="false" placeholder="所有者/仓库名"></label>
+<label>当前账号密码<input name="current" type="password" required autocomplete="current-password"></label>
+{{end}}
+
+{{define "repo-controls"}}
+<section class="panel danger-zone">
+  <h2>{{template "icon" "warning"}}危险操作区</h2>
+  {{if and (not .Archived) (not .Page.Admin)}}
+  <details>
+    <summary><span><strong>重命名仓库</strong><small>地址会改变，需更新本地 remote。仓库专用令牌会失效。</small></span><span class="quiet">重命名<span class="disclosure"></span></span></summary>
+    <form class="stack" method="post" action="/lifecycle">
+      {{template "lifecycle-fields" .Page}}
+      <input type="hidden" name="action" value="rename">
+      <label>新仓库名<input name="name" required maxlength="64" autocomplete="off"></label>
+      {{template "confirm-repo" .Key}}
+      <button type="submit" class="quiet">确认重命名</button>
+    </form>
+  </details>
+  {{end}}
+  <details>
+    <summary><span><strong>{{if .Archived}}取消归档{{else}}归档仓库{{end}}</strong><small>{{if .Archived}}按原有权限恢复推送和协作。{{else}}保留全部内容，只允许浏览、克隆和下载。{{end}}</small></span><span class="quiet">{{if .Archived}}恢复写入{{else}}归档{{end}}<span class="disclosure"></span></span></summary>
+    <form class="stack" method="post" action="/lifecycle">
+      {{template "lifecycle-fields" .Page}}<input type="hidden" name="repo" value="{{.Key}}">
+      <button type="submit" class="quiet" name="action" value="{{if .Archived}}unarchive{{else}}archive{{end}}">{{if .Archived}}确认取消归档{{else}}确认归档{{end}} {{.Key}}</button>
+    </form>
+  </details>
+  <details>
+    <summary><span><strong>删除仓库</strong><small>移入回收站，保留 30 天。仓库专用令牌会失效。</small></span><span class="quiet danger">{{template "icon" "trash"}}删除<span class="disclosure"></span></span></summary>
+    <form class="stack" method="post" action="/lifecycle">
+      {{template "lifecycle-fields" .Page}}<input type="hidden" name="action" value="delete">
+      {{template "confirm-repo" .Key}}
+      <button type="submit" class="quiet danger">确认移入回收站</button>
+    </form>
+  </details>
+</section>
+{{end}}
+
+{{define "trash-list"}}
+<section class="panel">
+  <div class="panel-heading"><div><h2>{{if .Admin}}全站回收站{{else}}已删除的仓库{{end}}</h2><p class="hint">删除后保留 30 天，到期自动清理。恢复时可指定新名称，避免覆盖同名仓库。</p></div><span class="count">{{len .Trash}}</span></div>
+  {{range .Trash}}
+  <article class="admin-row trash-row">
+    <div class="admin-subject"><span class="repo-glyph">{{template "icon" "archive"}}</span><div><strong>{{.Key}}</strong> <code class="entry-total">#{{.ShortID}}</code>
+      <small>{{.Actor}} 于 {{.Deleted}} 删除 · {{if .Expired}}待清理{{else}}{{.Expires}} 到期{{end}}</small></div></div>
+    <div class="trash-actions">
+      {{if not .Expired}}
+      <details class="admin-edit">
+        <summary class="quiet">恢复仓库<span class="disclosure"></span></summary>
+        <form class="stack" method="post" action="/lifecycle">
+          {{template "lifecycle-fields" $}}<input type="hidden" name="action" value="restore"><input type="hidden" name="repo" value="{{.Key}}"><input type="hidden" name="id" value="{{.ID}}">
+          <label>恢复后的仓库名<input name="name" value="{{.Name}}" maxlength="64" required></label>
+          <button type="submit" class="primary">确认恢复</button>
+        </form>
+      </details>
+      {{end}}
+      <details class="admin-edit">
+        <summary class="quiet danger">彻底删除<span class="disclosure"></span></summary>
+        <form class="stack" method="post" action="/lifecycle">
+          {{template "lifecycle-fields" $}}<input type="hidden" name="action" value="purge"><input type="hidden" name="id" value="{{.ID}}">
+          <p class="hint">将永久清除 #{{.ShortID}} 中的仓库及工单、合并请求和发布记录。此操作不可撤销。</p>
+          {{template "confirm-repo" .Key}}
+          <button type="submit" class="quiet danger">确认永久删除</button>
+        </form>
+      </details>
+    </div>
+  </article>
+  {{else}}<div class="empty">{{template "icon" "trash"}}<h3>回收站为空</h3></div>{{end}}
+</section>
+{{end}}
+
+{{define "retire-account"}}
+<details class="retire admin-edit">
+  <summary class="quiet danger">注销账号 {{.Name}}<span class="disclosure"></span></summary>
+  <form class="stack" method="post" action="/lifecycle">
+    {{template "lifecycle-fields" .Page}}<input type="hidden" name="action" value="retire">
+    <input type="hidden" name="username" value="{{.Name}}"><input type="hidden" name="owned" value="{{.Owned}}">
+    <p class="hint">注销后账号名永久保留，所有会话、令牌和成员权限失效，历史署名保留。此操作不可撤销。</p>
+    {{if .Owned}}<p class="hint">名下共有 {{.Owned}} 个仓库，包含已归档和回收站中的项目。接收人会获得这些仓库的所有权，回收站到期日不变。</p>
+    <label>接收账号<input name="recipient" autocomplete="off" required placeholder="填写已启用的账号名"></label>{{end}}
+    <label>输入 {{.Name}} 确认注销<input name="confirm" autocomplete="off" required></label>
+    <label>当前登录账号的密码<input name="current" type="password" required autocomplete="current-password"></label>
+    <button type="submit" class="quiet danger">移交仓库并注销账号</button>
+  </form>
+</details>
+{{end}}

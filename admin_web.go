@@ -16,14 +16,17 @@ import (
 )
 
 type adminUser struct {
+	Owned           int
 	Name            string
 	Admin, Disabled bool
 	Count           int
 }
 type adminRepo struct {
+	Archived         bool
 	Key, Owner, Size string
 }
 type adminView struct {
+	Trash                         []trashItem
 	TransferVersion               uint64
 	View, Error, Success, Storage string
 	Users                         []adminUser
@@ -59,6 +62,10 @@ func (s *store) dashboard(ctx context.Context, p *adminView) error {
 		return err
 	}
 	p.TransferVersion = state.TransferVersion
+	if p.View == "trash" {
+		p.Trash = state.trashItems("", true, time.Now())
+		return nil
+	}
 	if p.View == "audit" || p.View == "overview" {
 		for i := len(state.Audit) - 1; i >= 0; i-- {
 			entry := state.Audit[i]
@@ -78,6 +85,11 @@ func (s *store) dashboard(ctx context.Context, p *adminView) error {
 	if err != nil {
 		return err
 	}
+	deleted := map[string]int{}
+	for _, item := range state.Trash {
+		owner, _, _ := keyParts(item.Key)
+		deleted[owner]++
+	}
 	var total int64
 	for _, name := range names {
 		record, err := s.readAccount(name)
@@ -94,7 +106,7 @@ func (s *store) dashboard(ctx context.Context, p *adminView) error {
 		if record.Admin {
 			p.Admins++
 		}
-		p.Users = append(p.Users, adminUser{name, record.Admin, record.Disabled, len(repos)})
+		p.Users = append(p.Users, adminUser{len(repos) + deleted[name], name, record.Admin, record.Disabled, len(repos)})
 		if p.View == "users" {
 			continue
 		}
@@ -104,7 +116,8 @@ func (s *store) dashboard(ctx context.Context, p *adminView) error {
 				return err
 			}
 			total += size
-			p.Repos = append(p.Repos, adminRepo{name + "/" + repo, name, displaySize(size)})
+			policy := state.Repos[name+"/"+repo]
+			p.Repos = append(p.Repos, adminRepo{policy != nil && policy.Archived, name + "/" + repo, name, displaySize(size)})
 		}
 	}
 	p.Storage = displaySize(total)
@@ -121,7 +134,7 @@ func (a *app) adminPage(w http.ResponseWriter, r *http.Request, user string) {
 	if view == "" {
 		view = "overview"
 	}
-	title := map[string]string{"overview": "系统概览", "users": "用户管理", "repos": "仓库管理", "audit": "审计日志", "settings": "系统设置"}[view]
+	title := map[string]string{"trash": "全站回收站", "overview": "系统概览", "users": "用户管理", "repos": "仓库管理", "audit": "审计日志", "settings": "系统设置"}[view]
 	if title == "" {
 		a.notFound(w, r, user)
 		return

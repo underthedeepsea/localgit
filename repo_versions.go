@@ -288,7 +288,7 @@ func (a *app) createRelease(ctx context.Context, repo repository, key, user stri
 	}
 	return a.store.changeState(func(s *serviceState) error {
 		owner, _, valid := keyParts(key)
-		if !valid || !canWrite(roleFor(s.Repos[key], user, owner)) {
+		if !valid || (s.Repos[key] != nil && s.Repos[key].Archived) || !canWrite(roleFor(s.Repos[key], user, owner)) {
 			return errObjectMissing
 		}
 		if s.Releases == nil {

@@ -7,17 +7,21 @@
   <meta name="theme-color" content="#090e16">
   <link rel="icon" href="/static/orbit.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/app.css">
+  <link rel="stylesheet" href="/static/cinema.css">
+  <script src="/static/cinema.js" defer></script>
   <script src="/static/app.js" defer></script>
   {{if and .Browser .Browser.Lines}}<script src="/static/source.js" defer></script>{{end}}
 </head>
 <body class="view-{{.View}}">
+  {{template "scene"}}
   <a class="skip" href="#main">跳至内容</a>
   <header class="top">
     <div class="shell top-inner">
-      <a class="brand" href="/" aria-label="{{.Site.Name}} 本地 Git"><span class="mark" aria-hidden="true"></span><span class="brand-name">{{.Site.Name}}</span></a>
+      <a class="brand" href="/" aria-label="{{.Site.Name}} 本地 Git"><span class="mark" aria-hidden="true"></span>{{if eq .Site.Name "Orbit"}}{{template "wordmark"}}{{else}}<span class="brand-name">{{.Site.Name}}</span>{{end}}</a>
       {{if .User}}
       <a class="home-link" href="/repos" {{if eq .View "repos"}}aria-current="page"{{end}}>{{template "icon" "repos"}}我的仓库</a>
       <div class="account">
+        <div class="film-controls">{{template "motion-button"}}{{if ne .View "repos"}}<button type="button" class="film-button enter-show" title="全景模式" aria-label="全景模式" hidden>{{template "icon" "expand"}}</button>{{end}}</div>
         {{if .IsAdmin}}<a class="admin-link" href="/admin" aria-label="管理中心" title="管理中心" {{if .Admin}}aria-current="page"{{end}}>{{template "icon" "shield"}}<span>管理中心</span></a>{{end}}
         <a class="token-link" href="/settings/tokens" {{if .Tokens}}aria-current="page"{{end}} aria-label="访问令牌" title="访问令牌">{{template "icon" "token"}}<span>令牌</span></a>
         <a href="/settings/password" class="profile" aria-label="账号设置" title="{{.User}} · 账号设置"><span class="avatar" aria-hidden="true">{{initial .User}}</span><span class="account-name">{{.User}}</span></a>
@@ -27,7 +31,7 @@
         </form>
       </div>
       {{else}}
-      <span class="local">仅本机访问</span>
+      <span class="local">仅本机访问</span><div class="film-controls">{{template "motion-button"}}</div>
       {{end}}
     </div>
   </header>
@@ -35,12 +39,10 @@
   {{if .Repo}}{{template "repo-header" .}}{{end}}
   {{if or (eq .View "login") (eq .View "register")}}
   <main id="main" class="shell auth-layout">
-    <div class="auth-intro">
-      <h1>本地 Git 仓库</h1>
-      <p>在本机托管代码，浏览版本，审阅每一次改动。</p>
-    </div>
     <section class="panel auth-panel" aria-labelledby="auth-title">
-      <h2 id="auth-title">{{.Title}}</h2>
+      <div class="instrument"><span class="beacon"></span> LOCAL GIT <i></i><span class="ticks"></span></div>
+      <h1 id="auth-title">{{if eq .View "login"}}账号登录{{else}}创建账号{{end}}</h1>
+      <p class="auth-subtitle">{{if eq .View "login"}}访问你的本地 Git 仓库{{else}}创建本地 Git 账号{{end}}</p>
       {{if .First}}<p class="hint">首次初始化。创建的第一个账号将成为系统管理员。</p>{{end}}
       {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
       {{if eq .View "login"}}
@@ -63,29 +65,46 @@
           <p class="hint" id="password-help">12–256 字节。终端中的 Git 也使用这组账号和密码。</p>
           {{end}}
         </div>
-        <button class="primary" type="submit">{{.Title}}</button>
+        <button class="primary launch" type="submit">{{.Title}}<span>{{template "icon" "arrow"}}</span></button>
       </form>
       <div class="panel-footer">
         {{if eq .View "login"}}{{if eq .Site.Registration "open"}}第一次使用？ <a href="/register">创建账号</a>{{else if eq .Site.Registration "admin"}}请联系管理员创建账号。{{else}}站点已暂停新增账号。{{end}}
         {{else}}已有账号？ <a href="/login">登录</a>{{end}}
       </div>
     </section>
+    <div class="opening-title" aria-hidden="true">{{if eq .Site.Name "Orbit"}}{{template "wordmark"}}{{else}}<span>{{.Site.Name}}</span>{{end}}<small>LOCAL &nbsp; GIT &nbsp; HOSTING</small></div>
+    {{template "viewer"}}
   </main>
 
+  {{else if eq .View "trash"}}
+  <div class="sky"><div class="shell repo-heading"><h1>回收站</h1><a class="quiet" href="/repos">返回我的仓库</a></div></div>
+  <main id="main" class="shell workspace">{{template "trash-list" .}}</main>
+  {{else if eq .View "lifecycle-error"}}
+  <main id="main" class="shell workspace"><section class="panel create-panel preferences">
+    <h1>操作未完成</h1><p class="error" role="alert">{{.Error}}</p>
+    <div class="admin-actions action-links"><a href="/repos">我的仓库</a><a href="/trash">回收站</a>{{if .IsAdmin}}<a href="/admin">管理中心</a>{{end}}</div>
+  </section></main>
   {{else if eq .View "admin"}}
   {{template "admin-page" .}}
   {{else if eq .View "password"}}
   {{template "password-page" .}}
   {{else if eq .View "repos"}}
-  <div class="sky personal-sky"><div class="shell"><span class="local">本机工作区</span><h1>我的仓库</h1></div></div>
+  <div class="sky personal-sky"><div class="shell workspace-cover">
+    <div class="workspace-identity">
+      <div class="instrument"><span class="beacon"></span> LOCAL &nbsp; / &nbsp; WORKSPACE <i></i><span class="ticks"></span></div>
+      <h1>我的仓库</h1>
+      <div class="orbit-stats"><span>{{template "icon" "lock"}}<strong>{{len .Repos}}</strong> 私有仓库</span><span>{{template "icon" "users"}}<strong>{{len .Shared}}</strong> 共享仓库</span></div>
+    </div>
+    {{template "viewer"}}
+  </div></div>
   <main id="main" class="shell workspace">
     <div class="repo-layout">
       <section class="panel repo-list" aria-labelledby="repo-list-title">
-        <div class="panel-heading"><h2 id="repo-list-title">仓库列表</h2><span class="count">{{len .Repos}}</span></div>
+        <div class="panel-heading"><div class="admin-actions"><h2 id="repo-list-title">仓库列表</h2></div><a href="/trash" class="quiet">{{template "icon" "trash"}}回收站</a></div>
         {{if .Repos}}
         <ul class="repos">
           {{range .Repos}}
-          <li><a href="/repos/{{$.User}}/{{.}}"><span class="repo-glyph">{{template "icon" "code"}}</span><span class="repo-text"><strong>{{.}}</strong><small>{{$.User}}/{{.}}</small></span>{{template "icon" "arrow"}}</a></li>
+          <li><a href="/repos/{{$.User}}/{{.}}"><span class="repo-glyph">{{template "icon" "code"}}</span><span class="repo-text"><strong>{{.}}{{with index $.Profiles (printf "%s/%s" $.User .)}}{{if .Archived}}<span class="archive-badge">已归档</span>{{end}}{{end}}</strong><small>{{$.User}}/{{.}}</small>{{with index $.Profiles (printf "%s/%s" $.User .)}}{{with .Description}}<span class="list-description">{{.}}</span>{{end}}{{end}}</span>{{template "icon" "arrow"}}</a></li>
           {{end}}
         </ul>
         {{else if not .Shared}}
@@ -93,11 +112,11 @@
         {{end}}
         {{if .Shared}}
         <div class="panel-heading"><h2>共享仓库</h2><span class="count">{{len .Shared}}</span></div>
-        <ul class="repos">{{range .Shared}}<li><a href="{{.URL}}"><span class="repo-glyph">{{template "icon" "code"}}</span><span class="repo-text"><strong>{{.Name}}</strong></span>{{template "icon" "arrow"}}</a></li>{{end}}</ul>
+        <ul class="repos">{{range .Shared}}<li><a href="{{.URL}}"><span class="repo-glyph">{{template "icon" "code"}}</span><span class="repo-text"><strong>{{.Name}}{{with index $.Profiles .Name}}{{if .Archived}}<span class="archive-badge">已归档</span>{{end}}{{end}}</strong></span>{{template "icon" "arrow"}}</a></li>{{end}}</ul>
         {{end}}
       </section>
       <section class="panel create-panel" aria-labelledby="create-title">
-        <h2 id="create-title">新建私有仓库</h2>
+        <h2 id="create-title">{{template "icon" "branch"}}新建私有仓库</h2>
         {{if .Site.RepoLimit}}<p class="hint">已使用 {{len .Repos}} / {{.Site.RepoLimit}} 个仓库名额</p>{{end}}
         {{if .Site.ObjectMiB}}<p class="hint">每个仓库的 Git 对象容量上限为 {{.Site.ObjectMiB}} MiB。</p>{{end}}
         {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
@@ -128,6 +147,9 @@
     <div class="page-heading"><h1>找不到页面</h1><p>请检查地址或返回你的仓库列表。</p></div>
     <a class="quiet" href="/repos">返回我的仓库</a>
   </main>
+  {{end}}
+  {{if eq .View "repos"}}
+  <footer class="shell film-footer"><span class="local">仅本机访问</span><i></i><time class="local-clock" aria-label="本机时间"></time></footer>
   {{end}}
 </body>
 </html>

@@ -99,6 +99,10 @@ func openStore(directory string) (*store, error) {
 		s.close()
 		return nil, err
 	}
+	if err = s.recoverPlan(); err != nil {
+		s.close()
+		return nil, err
+	}
 	if err = s.recoverTransfer(); err != nil {
 		s.close()
 		return nil, err
@@ -203,6 +207,13 @@ func (s *store) writeAccount(name string, record passwordRecord, replace bool) e
 
 	path := s.accountPath(name)
 	if !replace {
+		state, err := s.readState()
+		if err != nil {
+			return err
+		}
+		if state.Retired[name] {
+			return errExists
+		}
 		if err := checkAbsent(path); err != nil {
 			return err
 		}

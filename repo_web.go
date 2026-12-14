@@ -167,7 +167,7 @@ func (a *app) repoPage(w http.ResponseWriter, r *http.Request, username string) 
 		return
 	}
 	owner, name := parts[0], parts[1]
-	role, _, err := a.store.repoAccess(username, owner, name)
+	role, policy, err := a.store.repoAccess(username, owner, name)
 	if err != nil {
 		a.webError(w, err)
 		return
@@ -189,7 +189,25 @@ func (a *app) repoPage(w http.ResponseWriter, r *http.Request, username string) 
 	root := "/repos/" + owner + "/" + name
 	repo := repository{git: a.git, dir: a.store.repoPath(owner, name)}
 	params, queryErr := url.ParseQuery(r.URL.RawQuery)
+	if r.Method == http.MethodPost {
+		if policy != nil && policy.Archived {
+			a.lifecycleError(w, r, username, errArchived)
+			return
+		}
+		ok, err := a.store.versionMatches(r.PostForm.Get("version"))
+		if err != nil {
+			a.webError(w, err)
+			return
+		}
+		if !ok {
+			a.lifecycleError(w, r, username, errStaleLifecycle)
+			return
+		}
+	}
 	if queryErr == nil {
+		if policy != nil && policy.Archived && params.Get("view") != "settings" {
+			role = "read"
+		}
 		switch params.Get("view") {
 		case "compare", "tags", "archive":
 			a.repoExtras(w, r, username, owner, name, role, repo, params)

@@ -61,6 +61,7 @@ type noteView struct {
 type collabView struct {
 	View, Root, URL, Error     string
 	CanWrite, Owner, Protected bool
+	MoreBranches               bool
 	DefaultBranch              string
 	Members                    []repoLink
 	Branches                   []branchRef
@@ -202,7 +203,7 @@ func (a *app) editCollaboration(ctx context.Context, repo repository, key, user,
 	returnID := id
 	err := a.store.changeState(func(state *serviceState) error {
 		policy := state.policy(key)
-		if !canWrite(roleFor(policy, user, owner)) {
+		if policy.Archived || !canWrite(roleFor(policy, user, owner)) {
 			return errObjectMissing
 		}
 		now := time.Now().UTC().Format(time.RFC3339)
@@ -294,7 +295,7 @@ func (a *app) mergeStoredPull(ctx context.Context, repo repository, key, user, o
 		return err
 	}
 	cfg := state.Repos[key]
-	if cfg == nil || !canWrite(roleFor(cfg, user, owner)) || id < 1 || id > len(cfg.Pulls) {
+	if cfg == nil || cfg.Archived || !canWrite(roleFor(cfg, user, owner)) || id < 1 || id > len(cfg.Pulls) {
 		return errObjectMissing
 	}
 	pull := cfg.Pulls[id-1]
@@ -376,6 +377,16 @@ func (repo repository) loadCollab(ctx context.Context, page *collabView, policy 
 	page.Protected = policy.Protected
 	switch page.View {
 	case "settings":
+		branches, _, more, err := repo.branches(ctx)
+		page.MoreBranches = more
+		if err != nil {
+			return err
+		}
+		for _, branch := range branches {
+			if utf8.ValidString(branch.Name) {
+				page.Branches = append(page.Branches, branch)
+			}
+		}
 		if ref, err := repo.defaultRef(ctx); err == nil {
 			page.DefaultBranch = strings.TrimPrefix(ref, "refs/heads/")
 		}

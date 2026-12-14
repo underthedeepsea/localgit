@@ -13,10 +13,13 @@ const metadataFilename = "state.json"
 const metadataLimit = 32 << 20
 
 type serviceState struct {
-	TransferVersion uint64           `json:",omitempty"`
-	Site            siteSettings     `json:",omitempty"`
-	Audit           []auditEvent     `json:",omitempty"`
-	Moving          *ownershipChange `json:",omitempty"`
+	Pending         *diskPlan              `json:",omitempty"`
+	Trash           map[string]trashRecord `json:",omitempty"`
+	Retired         map[string]bool        `json:",omitempty"`
+	TransferVersion uint64                 `json:",omitempty"`
+	Site            siteSettings           `json:",omitempty"`
+	Audit           []auditEvent           `json:",omitempty"`
+	Moving          *ownershipChange       `json:",omitempty"`
 	Releases        map[string]map[string]releaseRecord
 	Tokens          map[string]accessToken
 	Repos           map[string]*repoPolicy
@@ -28,7 +31,7 @@ type releaseRecord struct {
 
 func (s *store) readState() (serviceState, error) {
 	state, err := s.rawState()
-	if err == nil && state.Moving != nil {
+	if err == nil && (state.Moving != nil || state.Pending != nil) {
 		return serviceState{}, errors.New("incomplete transfer: restart to recover")
 	}
 	return state, err
