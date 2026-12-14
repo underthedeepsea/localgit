@@ -3,32 +3,40 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{.Title}} · 本地 Git</title>
+  <title>{{.Title}} · Orbit 本地 Git</title>
+  <meta name="theme-color" content="#090e16">
+  <link rel="icon" href="/static/orbit.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/app.css">
   <script src="/static/app.js" defer></script>
+  {{if and .Browser .Browser.Lines}}<script src="/static/source.js" defer></script>{{end}}
 </head>
-<body>
+<body class="view-{{.View}}">
+  <a class="skip" href="#main">跳至内容</a>
   <header class="top">
     <div class="shell top-inner">
-      <a class="brand" href="/"><span class="mark" aria-hidden="true">&gt;_</span>本地 Git</a>
+      <a class="brand" href="/" aria-label="Orbit 本地 Git"><span class="mark" aria-hidden="true"></span>Orbit</a>
       {{if .User}}
+      <a class="home-link" href="/repos" {{if eq .View "repos"}}aria-current="page"{{end}}>{{template "icon" "repos"}}我的仓库</a>
       <div class="account">
-        <span class="account-name">{{.User}}</span>
+        <a class="token-link" href="/settings/tokens" {{if .Tokens}}aria-current="page"{{end}} aria-label="访问令牌" title="访问令牌">{{template "icon" "token"}}<span>令牌</span></a>
+        <span class="profile" title="{{.User}}"><span class="avatar" aria-hidden="true">{{initial .User}}</span><span class="account-name">{{.User}}</span></span>
         <form action="/logout" method="post">
           <input type="hidden" name="csrf" value="{{.CSRF}}">
-          <button class="quiet" type="submit">退出</button>
+          <button class="icon-button logout" type="submit" aria-label="退出" title="退出">{{template "icon" "exit"}}</button>
         </form>
       </div>
+      {{else}}
+      <span class="local">仅本机访问</span>
       {{end}}
     </div>
   </header>
 
+  {{if .Repo}}{{template "repo-header" .}}{{end}}
   {{if or (eq .View "login") (eq .View "register")}}
-  <main class="shell auth-layout">
+  <main id="main" class="shell auth-layout">
     <div class="auth-intro">
       <h1>本地 Git 仓库</h1>
-      <p>用终端里的 Git 克隆和推送，用网页管理自己的私有仓库。</p>
-      <div class="local"><span aria-hidden="true"></span>仅本机访问</div>
+      <p>在本机托管代码，浏览版本，审阅每一次改动。</p>
     </div>
     <section class="panel auth-panel" aria-labelledby="auth-title">
       <h2 id="auth-title">{{.Title}}</h2>
@@ -63,22 +71,23 @@
   </main>
 
   {{else if eq .View "repos"}}
-  <main class="shell workspace">
-    <div class="page-heading">
-      <h1>我的仓库</h1>
-      <p>在本机创建仓库，通过 Git 克隆或推送代码。</p>
-    </div>
+  <div class="sky personal-sky"><div class="shell"><span class="local">本机工作区</span><h1>我的仓库</h1></div></div>
+  <main id="main" class="shell workspace">
     <div class="repo-layout">
       <section class="panel repo-list" aria-labelledby="repo-list-title">
         <div class="panel-heading"><h2 id="repo-list-title">仓库列表</h2><span class="count">{{len .Repos}}</span></div>
         {{if .Repos}}
         <ul class="repos">
           {{range .Repos}}
-          <li><a href="/repos/{{$.User}}/{{.}}"><span class="folder" aria-hidden="true"></span><span class="repo-text"><strong>{{.}}</strong><small>{{$.User}}/{{.}}</small></span><span class="arrow" aria-hidden="true">↗</span></a></li>
+          <li><a href="/repos/{{$.User}}/{{.}}"><span class="repo-glyph">{{template "icon" "code"}}</span><span class="repo-text"><strong>{{.}}</strong><small>{{$.User}}/{{.}}</small></span>{{template "icon" "arrow"}}</a></li>
           {{end}}
         </ul>
-        {{else}}
-        <div class="empty"><span class="folder" aria-hidden="true"></span><h3>还没有仓库</h3><p>创建仓库后，即可获取克隆地址和首次推送命令。</p></div>
+        {{else if not .Shared}}
+        <div class="empty">{{template "icon" "folder"}}<h3>还没有仓库</h3><p>创建仓库后，即可获取克隆地址和首次推送命令。</p></div>
+        {{end}}
+        {{if .Shared}}
+        <div class="panel-heading"><h2>共享仓库</h2><span class="count">{{len .Shared}}</span></div>
+        <ul class="repos">{{range .Shared}}<li><a href="{{.URL}}"><span class="repo-glyph">{{template "icon" "code"}}</span><span class="repo-text"><strong>{{.Name}}</strong></span>{{template "icon" "arrow"}}</a></li>{{end}}</ul>
         {{end}}
       </section>
       <section class="panel create-panel" aria-labelledby="create-title">
@@ -91,7 +100,7 @@
             <div class="new-name"><span aria-hidden="true">{{.User}} /</span><input id="name" name="name" value="{{.Input}}" placeholder="example" autocapitalize="none" spellcheck="false" aria-describedby="name-help" required maxlength="64"></div>
             <p class="hint" id="name-help">用小写字母或数字开头，可包含点、连字符和下划线。结尾不能是点或 .git。</p>
           </div>
-          <button class="primary" type="submit">创建仓库</button>
+          <button class="primary" type="submit">{{template "icon" "plus"}}创建仓库</button>
         </form>
       </section>
     </div>
@@ -99,9 +108,15 @@
 
   {{else if eq .View "repo"}}
   {{template "repo-detail" .}}
+  {{else if eq .View "tokens"}}
+  {{template "tokens-page" .}}
+  {{else if eq .View "collab"}}
+  {{template "collaboration-page" .}}
+  {{else if eq .View "repo-extra"}}
+  {{template "version-pages" .}}
 
   {{else}}
-  <main class="shell workspace">
+  <main id="main" class="shell workspace">
     <div class="page-heading"><h1>找不到页面</h1><p>请检查地址或返回你的仓库列表。</p></div>
     <a class="quiet" href="/repos">返回我的仓库</a>
   </main>

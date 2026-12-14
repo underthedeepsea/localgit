@@ -1,0 +1,58 @@
+{{define "repo-header"}}
+<div class="sky">
+  <div class="shell repo-heading">
+    <div class="repo-identity">
+      <div class="owner">{{.Owner}}</div>
+      <div class="repo-name"><h1><a href="{{.RepoRoot}}">{{.Repo}}</a></h1><span class="private">{{template "icon" "lock"}}私有</span></div>
+    </div>
+    {{if or .Browser .Collab .Extra}}
+    <details class="clone-menu">
+      <summary class="primary">{{template "icon" "code"}}克隆<span class="disclosure"></span></summary>
+      <div class="panel clone-popup">{{template "clone-field" .}}</div>
+    </details>
+    {{end}}
+  </div>
+</div>
+<div class="repo-nav">
+  <nav class="shell repo-tabs" aria-label="仓库视图">
+    <a href="{{if .Browser}}{{.Browser.Code}}{{else}}{{.RepoRoot}}{{end}}" {{if eq .RepoTab "code"}}aria-current="page"{{end}}>{{template "icon" "code"}}代码</a>
+    {{if or .Browser .Collab .Extra}}
+    <a href="{{if .Browser}}{{.Browser.History}}{{else}}{{.RepoRoot}}?view=history{{end}}" {{if eq .RepoTab "history"}}aria-current="page"{{end}}>{{template "icon" "history"}}提交历史</a>
+    {{end}}
+    <a href="{{.RepoRoot}}?view=compare" {{if eq .RepoTab "compare"}}aria-current="page"{{end}}>{{template "icon" "compare"}}版本比较</a>
+    <a href="{{.RepoRoot}}?view=tags" {{if eq .RepoTab "tags"}}aria-current="page"{{end}}>{{template "icon" "tag"}}标签与发布</a>
+    <a href="{{.RepoRoot}}?view=issues" {{if eq .RepoTab "issues"}}aria-current="page"{{end}}>{{template "icon" "issue"}}工单</a>
+    <a href="{{.RepoRoot}}?view=pulls" {{if eq .RepoTab "pulls"}}aria-current="page"{{end}}>{{template "icon" "pull"}}合并请求</a>
+    {{if .OwnerRole}}<a href="{{.RepoRoot}}?view=settings" {{if eq .RepoTab "settings"}}aria-current="page"{{end}}>{{template "icon" "settings"}}仓库设置</a>{{end}}
+  </nav>
+</div>
+{{end}}
+
+{{define "file-tree"}}
+<ul class="tree-list">
+  {{range .}}
+  <li>
+    {{if .Children}}
+    <details {{if .Expanded}}open{{end}}>
+      <summary><span class="disclosure"></span><span class="folder">{{template "icon" "folder"}}</span><span>{{.Name}}</span></summary>
+      {{template "file-tree" .Children}}
+    </details>
+    {{else}}
+    <a href="{{.URL}}" {{if .Current}}aria-current="page"{{end}}>{{template "file-symbol" .Name}}<span>{{.Name}}</span></a>
+    {{end}}
+  </li>
+  {{end}}
+</ul>
+{{end}}
+
+{{define "snapshot"}}
+{{with .Latest}}
+<div class="snapshot-strip">
+  <span class="author-avatar" aria-hidden="true">{{initial .Author}}</span>
+  <strong>{{.Author}}</strong>
+  <a class="snapshot-message" href="{{.URL}}" title="{{.Subject}}">{{.Subject}}</a>
+  <time datetime="{{.Datetime}}" title="{{.Date}}">{{.Date}}</time>
+  <a class="commit-hash" href="{{.URL}}" aria-label="查看当前快照的提交详情">{{template "icon" "commit"}}<code>{{.Short}}</code></a>
+</div>
+{{end}}
+{{end}}

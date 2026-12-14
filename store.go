@@ -31,6 +31,11 @@ type store struct {
 	lock     *os.File
 	accounts sync.Mutex
 	repos    sync.Mutex
+	metadata sync.Mutex
+	writes   sync.Map
+	hookOnce sync.Once
+	hookErr  error
+	hookPath string
 }
 
 const storeMarker = ".localgit-v1"
@@ -138,7 +143,7 @@ func (s *store) cleanStaging() error {
 	for _, file := range files {
 		name := file.Name()
 		prefix, suffix, ok := strings.Cut(name, "-")
-		if !ok || (prefix != "account" && prefix != "repo" && prefix != "http") || !tempSuffix.MatchString(suffix) {
+		if !ok || (prefix != "account" && prefix != "repo" && prefix != "http" && prefix != "state") || !tempSuffix.MatchString(suffix) {
 			continue
 		}
 		if err := os.RemoveAll(filepath.Join(dir, name)); err != nil {

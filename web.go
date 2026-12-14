@@ -10,13 +10,23 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"path"
+	"sort"
 	"strings"
 )
 
 //go:embed web/*
 var assets embed.FS
 
-var pages = template.Must(template.ParseFS(assets, "web/page.html", "web/repo.html", "web/commit.html"))
+var pages = template.Must(template.New("page.html").Funcs(template.FuncMap{
+	"initial": func(name string) string {
+		for _, first := range strings.TrimSpace(name) {
+			return strings.ToUpper(string(first))
+		}
+		return "?"
+	},
+	"isGo": func(name string) bool { return strings.HasSuffix(name, ".go") },
+}).ParseFS(assets, "web/*.html"))
 
 type app struct {
 	store      *store
@@ -39,7 +49,7 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "same-origin")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; script-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
 	if !strings.EqualFold(r.Host, a.addr) && !strings.EqualFold(r.Host, a.localAlias) {
 		http.Error(w, "Invalid host", http.StatusBadRequest)
 		return
@@ -50,7 +60,7 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	switch r.URL.Path {
-	case "/static/app.css", "/static/app.js":
+	case "/static/app.css", "/static/app.js", "/static/source.js", "/static/orbit.jpg", "/static/orbit.svg":
 		if !acceptMethod(w, r, http.MethodGet) {
 			return
 		}
@@ -59,11 +69,9 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			a.webError(w, err)
 			return
 		}
-		contentType := "text/css; charset=utf-8"
-		if strings.HasSuffix(r.URL.Path, ".js") {
-			contentType = "text/javascript; charset=utf-8"
-		}
+		contentType := mime.TypeByExtension(path.Ext(r.URL.Path))
 		w.Header().Set("Content-Type", contentType)
+		w.Header().Set("Cache-Control", "private, no-cache")
 		w.Write(content)
 		return
 	}
@@ -79,6 +87,8 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			target = "/repos"
 		}
 		http.Redirect(w, r, target, http.StatusSeeOther)
+	case "/settings/tokens":
+		a.tokensPage(w, r, username)
 	case "/login", "/register":
 		if username != "" {
 			http.Redirect(w, r, "/repos", http.StatusSeeOther)
@@ -105,14 +115,13 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			a.createRepo(w, r, username)
 		}
 	default:
-		if !acceptMethod(w, r, http.MethodGet) {
-			return
-		}
 		if strings.HasPrefix(r.URL.Path, "/repos/") {
 			a.repoPage(w, r, username)
 			return
 		}
-		a.notFound(w, r, username)
+		if acceptMethod(w, r, http.MethodGet) {
+			a.notFound(w, r, username)
+		}
 	}
 }
 
@@ -163,14 +172,39 @@ type pageData struct {
 	Input      string
 	Error      string
 	Repos      []string
+	Shared     []repoLink
 	Repo       string
 	Clone      string
 	CloneShell string
 	PushShell  string
 	Browser    *repoBrowser
+	Extra      *repoExtraPage
+	Tokens     *tokenPage
+	RepoRoot   string
+	RepoTab    string
+	Owner      string
+	OwnerRole  bool
+	Collab     *collabView
 }
 
 func (a *app) render(w http.ResponseWriter, r *http.Request, data pageData, status int) {
+	if data.Repo != "" {
+		data.RepoRoot = "/repos/" + data.Owner + "/" + data.Repo
+		data.Clone = "http://" + data.User + "@" + a.addr + "/git/" + data.Owner + "/" + data.Repo + ".git"
+		data.RepoTab = "code"
+		switch {
+		case data.Extra != nil:
+			data.RepoTab = data.Extra.View
+		case data.Collab != nil:
+			data.RepoTab = data.Collab.View
+			data.OwnerRole = data.Collab.Owner
+		case data.Browser != nil && (data.Browser.HistoryView || data.Browser.DetailView):
+			data.RepoTab = "history"
+		case data.Browser == nil:
+			data.CloneShell = "git clone '" + data.Clone + "'"
+			data.PushShell = "git remote add localgit '" + data.Clone + "' &&\n  git push localgit HEAD:refs/heads/main"
+		}
+	}
 	csrf, err := csrfToken(w, r)
 	if err != nil {
 		a.webError(w, err)
@@ -251,7 +285,27 @@ func (a *app) reposPage(w http.ResponseWriter, r *http.Request, username, input,
 		a.webError(w, err)
 		return
 	}
-	a.render(w, r, pageData{View: "repos", Title: "我的仓库", User: username, Repos: repos, Input: input, Error: message}, status)
+	state, err := a.store.readState()
+	if err != nil {
+		a.webError(w, err)
+		return
+	}
+	var shared []repoLink
+	for key, policy := range state.Repos {
+		owner, name, valid := keyParts(key)
+		if !valid || username == owner || roleFor(policy, username, owner) == "" {
+			continue
+		}
+		if exists, err := a.store.repoExists(owner, name); err != nil {
+			a.webError(w, err)
+			return
+		} else if !exists {
+			continue
+		}
+		shared = append(shared, repoLink{Name: key, URL: "/repos/" + key})
+	}
+	sort.Slice(shared, func(i, j int) bool { return shared[i].Name < shared[j].Name })
+	a.render(w, r, pageData{View: "repos", Title: "我的仓库", User: username, Repos: repos, Shared: shared, Input: input, Error: message}, status)
 }
 
 func (a *app) createRepo(w http.ResponseWriter, r *http.Request, username string) {

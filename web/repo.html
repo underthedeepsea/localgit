@@ -1,38 +1,13 @@
 {{define "repo-detail"}}
-<main class="shell workspace repo-workspace">
-  <nav class="breadcrumbs" aria-label="仓库位置">
-    <a href="/repos">我的仓库</a><span aria-hidden="true">/</span><span>{{.User}}</span>
-  </nav>
-  <div class="repo-heading">
-    <div class="repo-identity">
-      <span class="repo-emblem" aria-hidden="true"><span class="folder"></span></span>
-      <div>
-        <h1 class="repo-title">{{.Repo}}</h1>
-        <p>私有仓库{{if not .Browser}} <span aria-hidden="true">·</span> 默认分支 <code>main</code>{{end}}</p>
-      </div>
-    </div>
-    {{if .Browser}}
-    <details class="clone-menu">
-      <summary class="primary">克隆 <span class="disclosure" aria-hidden="true"></span></summary>
-      <div class="panel clone-popup">
-        {{template "clone-field" .}}
-      </div>
-    </details>
-    {{end}}
-  </div>
-
+<main class="shell workspace repo-workspace" id="main">
   {{if .Browser}}
   {{with .Browser}}
-  <nav class="repo-tabs" aria-label="仓库视图">
-    <a href="{{.Code}}" {{if and (not .HistoryView) (not .DetailView)}}aria-current="page"{{end}}>代码</a>
-    <a href="{{.History}}" {{if .HistoryView}}aria-current="page"{{end}}>提交历史</a>
-  </nav>
   <div class="browse-toolbar">
     <div class="browse-ref">
       {{if .Branches}}
       <details class="branch-menu">
         <summary class="quiet">
-          <span class="branch-icon" aria-hidden="true"></span>
+          {{template "icon" "branch"}}
           <span class="ref-label">{{if .Branch}}{{.Branch}}{{else}}选择分支{{end}}</span>
           <span class="disclosure" aria-hidden="true"></span>
         </summary>
@@ -47,12 +22,45 @@
         </div>
       </details>
       {{end}}
-      <span class="revision"><span>{{if .Pinned}}快照{{else}}当前提交{{end}}</span> <code>{{.Short}}</code></span>
+      <span class="revision">{{template "icon" "commit"}}<span>{{if .Pinned}}快照{{else}}当前提交{{end}}</span> <code>{{.Short}}</code></span>
       {{if .Pinned}}<a class="latest-link" href="{{.Newest}}">查看最新</a>{{end}}
     </div>
+    <form class="repo-find" method="get" action="{{.Root}}" role="search" aria-label="在当前提交查找文件">
+      <input type="hidden" name="view" value="find">
+      <input type="hidden" name="rev" value="{{.OID}}">
+      {{with .BranchName}}<input type="hidden" name="branch" value="{{.}}">{{end}}
+      <label class="sr-only" for="repo-find-query">文件名或相对路径</label>
+      <div class="find-field">{{template "icon" "search"}}<input id="repo-find-query" type="search" name="q" value="{{with .Search}}{{.Query}}{{end}}" placeholder="文件名或相对路径" maxlength="180" spellcheck="false"></div>
+      <button class="quiet" type="submit">查找文件</button>
+    </form>
   </div>
 
-  {{if .DetailView}}
+  {{if .Search}}
+  {{with .Search}}
+  <section class="panel code-panel" aria-labelledby="find-title">
+    <div class="browser-heading">
+      <h2 id="find-title">查找文件</h2>
+      {{if .Results}}<span class="entry-total">{{len .Results}} 个结果{{if .More}}（最多显示 100 个）{{end}}</span>{{end}}
+    </div>
+    {{if .Notice}}
+    <p class="preview-notice">{{.Notice}}</p>
+    {{else if .Results}}
+    <ul class="file-list">
+      {{range .Results}}
+      <li><a href="{{.URL}}">
+        {{template "file-symbol" .Name}}
+        <span class="entry-name">{{.Name}}</span><span class="entry-type">{{.Label}}</span>
+      </a></li>
+      {{end}}
+    </ul>
+    {{else if .Query}}
+    <p class="preview-notice">没有找到与「{{.Query}}」匹配的文件。</p>
+    {{else}}
+    <p class="preview-notice">输入文件名或仓库相对路径，例如 <code>README.md</code>。</p>
+    {{end}}
+  </section>
+  {{end}}
+  {{else if .DetailView}}
   {{template "commit-view" .}}
   {{else if .HistoryView}}
   <section class="panel history-panel" aria-labelledby="history-title">
@@ -81,6 +89,8 @@
   </section>
 
   {{else}}
+  {{if eq .Object "tree"}}
+  {{if .Breadcrumbs}}
   <nav class="path-nav" aria-label="代码路径">
     <a href="{{.Code}}">{{$.Repo}}</a>
     {{range .Breadcrumbs}}
@@ -88,22 +98,11 @@
     {{if .Selected}}<span aria-current="page">{{.Name}}</span>{{else}}<a href="{{.URL}}">{{.Name}}</a>{{end}}
     {{end}}
   </nav>
-  {{with .Latest}}
-  <div class="snapshot-strip">
-    <div class="snapshot-info">
-      <span class="snapshot-marker" aria-hidden="true"></span>
-      <div class="snapshot-content">
-        <strong>{{.Subject}}</strong>
-        <div class="commit-meta"><span>{{.Author}}</span><time datetime="{{.Datetime}}">{{.Date}}</time></div>
-      </div>
-    </div>
-    <a class="commit-hash" href="{{.URL}}" aria-label="查看当前快照的提交详情"><code>{{.Short}}</code></a>
-  </div>
   {{end}}
-
-  {{if eq .Object "tree"}}
+  {{template "snapshot" .}}
+  <div class="directory-layout">
   <section class="panel code-panel" aria-labelledby="tree-title">
-    <div class="browser-heading"><h2 id="tree-title">目录</h2>{{if not .Notice}}<span class="entry-total">{{.EntryCount}} 项</span>{{end}}</div>
+    <div class="browser-heading"><h2 id="tree-title">{{template "icon" "tree"}}目录</h2>{{if not .Notice}}<span class="entry-total">{{.EntryCount}} 项</span>{{end}}</div>
     {{if .Notice}}
     <p class="preview-notice">{{.Notice}}</p>
     {{else if .Entries}}
@@ -111,7 +110,7 @@
       {{range .Entries}}
       <li>
         <a href="{{.URL}}">
-          {{if eq .Kind "tree"}}<span class="folder" aria-hidden="true"></span>{{else}}<span class="file-icon" aria-hidden="true"></span>{{end}}
+          {{if eq .Kind "tree"}}<span class="folder">{{template "icon" "folder"}}</span>{{else}}{{template "file-symbol" .Name}}{{end}}
           <span class="entry-name">{{.Name}}</span>
           <span class="entry-type">{{.Label}}</span>
         </a>
@@ -122,30 +121,66 @@
     <p class="preview-notice">此快照没有文件。</p>
     {{end}}
   </section>
+  {{with .Readme}}{{template "render-readme" .}}{{end}}
+  </div>
   {{else if .File}}
-  <section class="panel code-panel" aria-labelledby="file-title">
-    <div class="browser-heading file-view-head">
-      <div class="file-view-title">
-        <h2 id="file-title">{{.File}}</h2>
-        <span class="entry-total">{{.FileType}}{{if .Lines}} <span aria-hidden="true">·</span> {{len .Lines}} 行{{end}}</span>
-      </div>
-      <div class="copy-actions">
-        {{if .CopyPath}}
-        <button class="quiet copy-button" type="button" data-copy="file-path">复制路径</button>
-        <span id="file-path" data-copy-base64="{{.CopyPath}}" hidden></span>
+  <div class="editor-layout">
+    <aside class="panel explorer" aria-label="文件导航">
+      <details open class="tree-section">
+        <summary>{{template "icon" "tree"}}文件树<span class="disclosure"></span></summary>
+        {{if .Explorer}}
+        {{template "file-tree" .Explorer}}
+        {{else}}
+        <a class="tree-fallback" href="{{.Code}}">浏览仓库目录</a>
         {{end}}
-        {{if .CopyCode}}
-        <button class="quiet copy-button" type="button" data-copy="file-code">复制代码</button>
-        <span id="file-code" data-copy-base64="{{.CopyCode}}" hidden></span>
-        {{end}}
+      </details>
+      <details class="symbols" hidden open>
+        <summary>{{template "icon" "code"}}文件大纲<span class="disclosure"></span></summary>
+        <ul></ul>
+      </details>
+    </aside>
+    <section class="panel code-panel editor" aria-labelledby="file-title">
+      <div class="browser-heading file-view-head">
+        <nav class="path-nav" aria-label="代码路径">
+          <a href="{{.Code}}">{{$.Repo}}</a>
+          {{range .Breadcrumbs}}
+          <span aria-hidden="true">/</span>
+          {{if .Selected}}
+          <h2 id="file-title" aria-current="page">{{template "file-symbol" .Name}}<span>{{.Name}}</span></h2>
+          {{else}}<a href="{{.URL}}">{{.Name}}</a>{{end}}
+          {{end}}
+          {{if .CopyPath}}
+          <button type="button" class="icon-button" title="复制路径" aria-label="复制路径" data-copy="file-path">{{template "icon" "copy"}}</button>
+          <span id="file-path" data-copy-base64="{{.CopyPath}}" hidden></span>
+          {{end}}
+          {{if ne .Object "blob"}}<span class="object-kind">{{.FileType}}</span>{{end}}
+          {{if .Lines}}<span class="entry-total">{{len .Lines}} 行</span>{{end}}
+        </nav>
+        <div class="copy-actions">
+          {{if .CopyCode}}
+          <button class="quiet copy-button" type="button" data-copy="file-code">{{template "icon" "copy"}}<span>复制代码</span></button>
+          <span id="file-code" data-copy-base64="{{.CopyCode}}" hidden></span>
+          <button class="icon-button" type="button" id="wrap-code" aria-pressed="false" aria-label="自动换行" title="自动换行">{{template "icon" "wrap"}}</button>
+          <button class="icon-button" type="button" id="focus-code" aria-pressed="false" aria-label="专注阅读" title="专注阅读">{{template "icon" "expand"}}{{template "icon" "shrink"}}</button>
+          {{end}}
+        </div>
       </div>
-    </div>
-    {{if .Notice}}
-    <p class="preview-notice">{{.Notice}}</p>
-    {{else}}
-    <pre class="file-content" tabindex="0" aria-labelledby="file-title"><code>{{range .Lines}}<span class="line-number" aria-hidden="true">{{.Number}}</span><span>{{.Text}}</span>{{"\n"}}{{end}}</code></pre>
-    {{end}}
-  </section>
+      {{template "snapshot" .}}
+      {{if .Notice}}
+      <p class="preview-notice">{{.Notice}}</p>
+      {{else}}
+      <div class="source-window">
+        <pre class="file-content" id="repo-source" aria-labelledby="file-title" data-permalink="{{.Permalink}}" data-file="{{.File}}"><code>{{range .Lines}}<span class="source-line" id="L{{.Number}}"><button type="button" class="line-number" data-line="{{.Number}}" tabindex="{{if eq .Number 1}}0{{else}}-1{{end}}" aria-label="选择第 {{.Number}} 行" aria-pressed="false">{{.Number}}</button><span class="source-text">{{.Text}}</span></span>{{end}}</code></pre>
+        <canvas class="minimap" aria-hidden="true" hidden></canvas>
+      </div>
+      <div class="source-toolbar" id="source-toolbar">
+        <p class="hint" id="line-selection-status" role="status">点击行号选一行，再点另一行选范围。</p>
+        <button class="quiet copy-button" type="button" id="copy-permalink" data-copy="permanent-link" disabled>{{template "icon" "link"}}<span>复制永久链接</span></button>
+        <input type="hidden" id="permanent-link">
+      </div>
+      {{end}}
+    </section>
+  </div>
   {{else if .Notice}}
   <p class="panel preview-notice">{{.Notice}}</p>
   {{end}}
@@ -178,15 +213,7 @@
     </section>
   </div>
   {{end}}
-  <p id="copy-status" class="sr-only" role="status"></p>
-  <dialog id="manual-copy" class="panel copy-dialog" aria-labelledby="manual-copy-title">
-    <div class="copy-dialog-heading">
-      <h2 id="manual-copy-title">手动复制</h2>
-      <form method="dialog"><button class="quiet" type="submit">关闭</button></form>
-    </div>
-    <p class="hint">浏览器无法自动复制。内容已选中，可按 Ctrl+C 或 ⌘C 复制，也可以使用系统的复制菜单。</p>
-    <pre id="manual-copy-content" tabindex="0" aria-label="待复制内容"></pre>
-  </dialog>
+  {{template "copy-dialog"}}
 </main>
 {{end}}
 
@@ -199,4 +226,16 @@
   </div>
 </div>
 <p class="hint">Git 提示认证时，输入账号 <strong>{{.User}}</strong> 和对应的密码。</p>
+{{end}}
+
+{{define "copy-dialog"}}
+  <p id="copy-status" class="sr-only" role="status"></p>
+  <dialog id="manual-copy" class="panel copy-dialog" aria-labelledby="manual-copy-title">
+    <div class="copy-dialog-heading">
+      <h2 id="manual-copy-title">手动复制</h2>
+      <form method="dialog"><button class="quiet" type="submit">关闭</button></form>
+    </div>
+    <p class="hint">浏览器无法自动复制。内容已选中，可按 Ctrl+C 或 ⌘C 复制，也可以使用系统的复制菜单。</p>
+    <pre id="manual-copy-content" tabindex="0" aria-label="待复制内容"></pre>
+  </dialog>
 {{end}}

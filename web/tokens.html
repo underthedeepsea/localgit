@@ -1,0 +1,40 @@
+{{define "tokens-page"}}
+<main class="shell workspace" id="main">
+  <div class="page-heading"><h1>Git 访问令牌</h1><p>在 Git 提示输入密码时使用令牌。用户名仍是当前账号。</p></div>
+  {{with .Tokens}}
+  {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+  {{if .Secret}}
+  <section class="panel detail version-panel">
+    <h2>令牌已创建</h2><p class="hint">请现在复制，此令牌只显示一次。</p>
+    <div class="copy-field"><input id="new-token" aria-label="新令牌" type="text" value="{{.Secret}}" readonly autocomplete="off">
+      <button class="quiet" type="button" data-copy="new-token">复制令牌</button></div>
+  </section>
+  {{end}}
+  <div class="repo-layout">
+    <section class="panel">
+      <div class="browser-heading"><h2>当前令牌</h2></div>
+      {{range .Tokens}}
+      <article class="release-card">
+        <h3>{{.Name}}</h3><p class="hint">{{if eq .Scope "read"}}只读{{else}}读写{{end}} · {{if .Repo}}<code>{{.Repo}}</code>{{else}}个人{{end}}</p>
+        <form action="/settings/tokens" method="post">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="action" value="revoke"><input type="hidden" name="id" value="{{.ID}}">
+          <button class="quiet" type="submit">撤销</button>
+        </form>
+      </article>
+      {{else}}<p class="preview-notice">还没有访问令牌。</p>{{end}}
+    </section>
+    <section class="panel create-panel">
+      <h2>创建令牌</h2>
+      <form action="/settings/tokens" method="post" class="stack">
+        <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="action" value="create">
+        <div><label for="token-name">名称</label><input id="token-name" name="name" maxlength="64" required></div>
+        <div><label for="token-repo">仓库范围</label><input id="token-repo" name="repo" placeholder="owner/repo（留空为个人）"></div>
+        <div><label for="token-scope">权限</label><select id="token-scope" name="scope"><option value="read">只读</option><option value="write">读写</option></select></div>
+        <button class="primary" type="submit">创建令牌</button>
+      </form>
+    </section>
+  </div>
+  {{end}}
+  {{template "copy-dialog"}}
+</main>
+{{end}}

@@ -44,7 +44,11 @@ type repoBrowser struct {
 	HistoryView bool
 	DetailView  bool
 	Detail      *commitDetail
+	Readme      *repoReadme
+	Search      *repoSearch
+	OID         string
 	Branch      string
+	BranchName  string
 	Branches    []repoLink
 	MoreRefs    bool
 	Short       string
@@ -52,12 +56,14 @@ type repoBrowser struct {
 	Breadcrumbs []repoLink
 	Latest      *repoCommit
 	Entries     []repoEntry
+	Explorer    []*fileNode
 	EntryCount  int
 	Object      string
 	File        string
 	FileType    string
 	CopyCode    string
 	CopyPath    string
+	Permalink   string
 	Lines       []codeLine
 	Notice      string
 	Commits     []repoCommit
@@ -67,9 +73,9 @@ type repoBrowser struct {
 }
 
 type repoRequest struct {
-	branch, revision, path string
-	history, commit        bool
-	page, file             int
+	branch, revision, path, query string
+	history, commit, find         bool
+	page, file                    int
 }
 
 func parseRepoRequest(query string) (repoRequest, error) {
@@ -80,12 +86,17 @@ func parseRepoRequest(query string) (repoRequest, error) {
 	req := repoRequest{
 		branch: params.Get("branch"), revision: params.Get("rev"),
 		path: params.Get("path"), history: params.Get("view") == "history",
-		commit: params.Get("view") == "commit", page: 1,
+		commit: params.Get("view") == "commit", find: params.Get("view") == "find",
+		query: strings.TrimSpace(params.Get("q")), page: 1,
 	}
 	if len(req.branch) > 4096 || strings.ContainsRune(req.branch, 0) {
 		return repoRequest{}, errObjectMissing
 	}
-	if view := params.Get("view"); view != "" && (!req.history && !req.commit || req.path != "") {
+	if view := params.Get("view"); view != "" && (!req.history && !req.commit && !req.find || req.path != "") {
+		return repoRequest{}, errObjectMissing
+	}
+	if utf8.RuneCountInString(req.query) > findQueryLimit || strings.ContainsRune(req.query, 0) || !utf8.ValidString(req.query) ||
+		(req.query != "" && !req.find) {
 		return repoRequest{}, errObjectMissing
 	}
 	if value := params.Get("file"); value != "" {
@@ -95,7 +106,7 @@ func parseRepoRequest(query string) (repoRequest, error) {
 		}
 		req.file = file
 	}
-	if req.commit && (req.revision == "" || params.Get("page") != "") {
+	if (req.commit || req.find) && (req.revision == "" || params.Get("page") != "") {
 		return repoRequest{}, errObjectMissing
 	}
 	if req.path != "" {
@@ -133,6 +144,9 @@ func (req repoRequest) url(base string) string {
 		params.Set("view", "history")
 	} else if req.commit {
 		params.Set("view", "commit")
+	} else if req.find {
+		params.Set("view", "find")
+		params.Set("q", req.query)
 	}
 	if req.page > 1 {
 		params.Set("page", strconv.Itoa(req.page))
@@ -148,12 +162,21 @@ func (req repoRequest) url(base string) string {
 
 func (a *app) repoPage(w http.ResponseWriter, r *http.Request, username string) {
 	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/repos/"), "/")
-	if len(parts) != 2 || username == "" || parts[0] != username || !validRepoName(parts[1]) {
+	if len(parts) != 2 || username == "" || !accountName.MatchString(parts[0]) || !validRepoName(parts[1]) {
 		a.notFound(w, r, username)
 		return
 	}
-	name := parts[1]
-	exists, err := a.store.repoExists(username, name)
+	owner, name := parts[0], parts[1]
+	role, _, err := a.store.repoAccess(username, owner, name)
+	if err != nil {
+		a.webError(w, err)
+		return
+	}
+	if role == "" {
+		a.notFound(w, r, username)
+		return
+	}
+	exists, err := a.store.repoExists(owner, name)
 	if err != nil {
 		a.webError(w, err)
 		return
@@ -163,14 +186,27 @@ func (a *app) repoPage(w http.ResponseWriter, r *http.Request, username string) 
 		return
 	}
 
+	root := "/repos/" + owner + "/" + name
+	repo := repository{git: a.git, dir: a.store.repoPath(owner, name)}
+	params, queryErr := url.ParseQuery(r.URL.RawQuery)
+	if queryErr == nil {
+		switch params.Get("view") {
+		case "compare", "tags", "archive":
+			a.repoExtras(w, r, username, owner, name, role, repo, params)
+			return
+		case "settings", "issues", "pulls":
+			a.collabPage(w, r, username, owner, name, role, repo, params)
+			return
+		}
+	}
+	if !acceptMethod(w, r, http.MethodGet) {
+		return
+	}
 	req, err := parseRepoRequest(r.URL.RawQuery)
 	if err != nil {
 		a.notFound(w, r, username)
 		return
 	}
-	root := "/repos/" + username + "/" + name
-	clone := "http://" + username + "@" + a.addr + "/git/" + username + "/" + name + ".git"
-	repo := repository{git: a.git, dir: a.store.repoPath(username, name)}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 	browse, err := repo.browse(ctx, root, req)
@@ -183,9 +219,7 @@ func (a *app) repoPage(w http.ResponseWriter, r *http.Request, username string) 
 		return
 	}
 	a.render(w, r, pageData{
-		View: "repo", Title: name, User: username, Repo: name, Clone: clone, Browser: browse,
-		CloneShell: "git clone '" + clone + "'",
-		PushShell:  "git remote add localgit '" + clone + "' &&\n  git push localgit HEAD:refs/heads/main",
+		View: "repo", Title: name, User: username, Owner: owner, Repo: name, Browser: browse, OwnerRole: role == "owner",
 	}, http.StatusOK)
 }
 
@@ -214,9 +248,11 @@ func (repo repository) browse(ctx context.Context, root string, req repoRequest)
 		return nil, err
 	}
 
-	target := repoRequest{branch: selected.Name, revision: oid, history: req.history, commit: req.commit, path: req.path, page: req.page, file: req.file}
+	target := req
+	target.branch, target.revision = selected.Name, oid
 	browse := &repoBrowser{
-		Root: root, Branch: displayGitName(selected.Name), MoreRefs: more, Short: oid[:8],
+		Root: root, Branch: displayGitName(selected.Name), BranchName: selected.Name,
+		MoreRefs: more, Short: oid[:8], OID: oid,
 		Pinned: req.revision != "", HistoryView: req.history, DetailView: req.commit, Page: req.page,
 		Code:    (repoRequest{branch: selected.Name, revision: oid}).url(root),
 		History: (repoRequest{branch: selected.Name, revision: oid, history: true}).url(root),
@@ -231,7 +267,9 @@ func (repo repository) browse(ctx context.Context, root string, req repoRequest)
 			URL: (repoRequest{branch: branch.Name, history: req.history}).url(root),
 		})
 	}
-	if req.commit {
+	if req.find {
+		browse.Search, err = repo.findFiles(ctx, root, target)
+	} else if req.commit {
 		err = repo.browseCommit(ctx, browse, target)
 	} else if req.history {
 		err = repo.browseHistory(ctx, browse, target)
@@ -305,7 +343,12 @@ func (repo repository) browseCode(ctx context.Context, browse *repoBrowser, targ
 		if target.page != 1 {
 			return errObjectMissing
 		}
-		return repo.browseFile(ctx, browse, entry)
+		browse.Permalink = (repoRequest{revision: target.revision, path: target.path}).url(browse.Root)
+		if err := repo.browseFile(ctx, browse, entry); err != nil {
+			return err
+		}
+		browse.Explorer = repo.fileExplorer(ctx, browse.Root, target)
+		return nil
 	}
 
 	entries, err := repo.directory(ctx, entry.OID)
@@ -335,6 +378,10 @@ func (repo repository) browseCode(ctx context.Context, browse *repoBrowser, targ
 			Name: displayGitName(entry.Name), Kind: entry.Kind, Label: entryLabel(entry.Kind),
 			URL: (repoRequest{branch: target.branch, revision: target.revision, path: path}).url(browse.Root),
 		})
+	}
+	if target.path == "" && target.page == 1 {
+		browse.Readme, err = repo.readme(ctx, browse.Root, target, entries)
+		return err
 	}
 	return nil
 }

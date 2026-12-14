@@ -1,0 +1,34 @@
+{{define "render-readme"}}
+<section class="panel readme-pane" aria-labelledby="readme-title">
+  <div class="browser-heading">
+    <h2 id="readme-title">{{template "icon" "book"}}{{.Name}}</h2>
+    <a href="{{.URL}}">查看源文件</a>
+  </div>
+  {{if .Notice}}
+  <p class="preview-notice">{{.Notice}}</p>
+  {{else}}
+  <div class="readme-body">
+    {{range .Blocks}}
+    {{if eq .Kind "heading"}}
+      {{if eq .Level 1}}<h3 id="{{.ID}}">{{template "readme-inline" .Text}}</h3>
+      {{else if eq .Level 2}}<h4 id="{{.ID}}">{{template "readme-inline" .Text}}</h4>
+      {{else if eq .Level 3}}<h5 id="{{.ID}}">{{template "readme-inline" .Text}}</h5>
+      {{else}}<h6 id="{{.ID}}">{{template "readme-inline" .Text}}</h6>{{end}}
+    {{else if eq .Kind "code"}}
+    <pre tabindex="0" aria-label="README 代码"><code>{{.Raw}}</code></pre>
+    {{else if eq .Kind "quote"}}
+    <blockquote>{{template "readme-inline" .Text}}</blockquote>
+    {{else if eq .Kind "ordered"}}
+    <ol>{{range .Items}}<li>{{template "readme-inline" .}}</li>{{end}}</ol>
+    {{else if eq .Kind "unordered"}}
+    <ul>{{range .Items}}<li>{{template "readme-inline" .}}</li>{{end}}</ul>
+    {{else}}
+    <p>{{template "readme-inline" .Text}}</p>
+    {{end}}
+    {{end}}
+  </div>
+  {{end}}
+</section>
+{{end}}
+
+{{define "readme-inline"}}{{range .}}{{if .URL}}<a href="{{.URL}}" rel="noreferrer">{{.Text}}</a>{{else if eq .Kind "code"}}<code>{{.Text}}</code>{{else if eq .Kind "strong"}}<strong>{{.Text}}</strong>{{else if eq .Kind "em"}}<em>{{.Text}}</em>{{else}}{{.Text}}{{end}}{{end}}{{end}}

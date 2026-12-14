@@ -1,0 +1,116 @@
+{{define "collaboration-page"}}
+<main id="main" class="shell workspace">
+  {{with .Collab}}
+  {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+  {{if eq .View "settings"}}
+  <div class="page-heading"><h1>仓库设置</h1></div>
+  <div class="repo-layout">
+    <section class="panel create-panel">
+      <h2>协作者</h2>
+      {{range .Members}}<div class="member-row">
+        <span><strong>{{.Name}}</strong> <small>{{if eq .URL "write"}}读写{{else}}只读{{end}}</small></span>
+        <form method="post" action="{{$.Collab.URL}}">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="action" value="member">
+          <input type="hidden" name="username" value="{{.Name}}"><input type="hidden" name="role" value="none">
+          <button class="quiet" type="submit">撤销</button>
+        </form>
+      </div>{{else}}<p class="hint">还没有协作者。</p>{{end}}
+      <form method="post" action="{{.URL}}" class="stack">
+        <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="action" value="member">
+        <div><label for="member-name">已注册账号</label><input id="member-name" name="username" required></div>
+        <div><label for="member-role">角色</label><select id="member-role" name="role"><option value="read">只读</option><option value="write">读写</option></select></div>
+        <button class="primary" type="submit">保存成员</button>
+      </form>
+    </section>
+    <section class="panel create-panel">
+      <h2>默认分支保护</h2>
+      <p class="hint">默认分支 <code>{{.DefaultBranch}}</code>{{if .Protected}} 已保护。{{else}} 当前允许直推。{{end}}</p>
+      <p class="hint">保护开启后，默认分支只通过合并请求更新，仍可推送其他分支。</p>
+      <form method="post" action="{{.URL}}" class="stack">
+        <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="action" value="protect">
+        <input type="hidden" name="enabled" value="{{if .Protected}}0{{else}}1{{end}}">
+        <button class="primary" type="submit">{{if .Protected}}关闭保护{{else}}启用保护{{end}}</button>
+      </form>
+    </section>
+  </div>
+  {{else if .Issue}}
+  <section class="panel detail version-panel">
+    <p class="hint">{{if .Pull}}合并请求{{else}}工单{{end}} #{{.Issue.ID}} · {{if .MergeCommit}}已合并{{else if .Issue.Closed}}已关闭{{else}}进行中{{end}}</p>
+    <h1>{{.Issue.Title}}</h1>
+    <p class="hint">{{.Issue.Author}} · <time datetime="{{.Issue.Date}}">{{.Issue.Date}}</time></p>
+    {{if .Issue.Body}}<div class="commit-description">{{.Issue.Body}}</div>{{end}}
+    {{if .Pull}}
+    <div class="pull-metadata">
+      <p><code>{{.Pull.Head}}</code> → <code>{{.Pull.Base}}</code></p>
+      <p class="hint">差异从共同祖先 <code>{{.ReviewBase}}</code> 到来源提交 <code>{{.Pull.HeadOID}}</code>。目标提交 <code>{{.Pull.BaseOID}}</code>。</p>
+      {{if .MergeCommit}}<p class="hint">合并后版本 <code>{{.MergeCommit}}</code></p>{{end}}
+    </div>
+    {{end}}
+    {{if and .CanWrite (not .MergeCommit)}}
+    <form method="post" action="{{.URL}}" class="discussion-actions">
+      <input type="hidden" name="csrf" value="{{$.CSRF}}">
+      {{if and .Pull (not .Issue.Closed)}}
+      <input type="hidden" name="base_oid" value="{{.Pull.BaseOID}}"><input type="hidden" name="head_oid" value="{{.Pull.HeadOID}}">
+      <button class="primary" type="submit" name="action" value="merge">合并</button>
+      <button class="quiet" type="submit" name="action" value="refresh">更新比较</button>
+      {{end}}
+      <button class="quiet" type="submit" name="action" value="{{if .Issue.Closed}}reopen{{else}}close{{end}}">{{if .Issue.Closed}}重新打开{{else}}关闭{{end}}</button>
+    </form>
+    {{end}}
+  </section>
+  {{with .Diff}}{{template "diff-comparison" .}}{{end}}
+  <section class="panel detail version-panel" aria-labelledby="discussion-title">
+    <h2 id="discussion-title">讨论</h2>
+    {{range .Notes}}
+    <article class="release-card">
+      <p class="hint"><strong>{{.Author}}</strong> · <time datetime="{{.Date}}">{{.Date}}</time>{{if .Line}} · <a href="{{.URL}}">{{.DisplayPath}} 第 {{.Line}} 行</a> · <code>{{.OID}}</code>{{end}}</p>
+      <div class="commit-description">{{.Body}}</div>
+    </article>
+    {{else}}<p class="hint">还没有评论。</p>{{end}}
+    {{if and .CanWrite (not .MergeCommit)}}
+    <form action="{{.URL}}" method="post" class="stack">
+      <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="action" value="comment">
+      <div><label for="comment">评论</label><textarea id="comment" name="body" rows="3" required></textarea></div>
+      <button class="primary" type="submit">发表评论</button>
+    </form>
+    {{if and .Pull (not .Pull.Closed)}}
+    <form action="{{.URL}}" method="post" class="stack" id="line-review" hidden>
+      <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="action" value="line-comment">
+      <input type="hidden" name="base_oid" value="{{.Pull.BaseOID}}"><input type="hidden" name="head_oid" value="{{.Pull.HeadOID}}">
+      <input type="hidden" name="file"><input type="hidden" name="line"><input type="hidden" name="side">
+      <div><label id="line-review-label" for="line-review-body">行内评论</label><textarea id="line-review-body" name="body" rows="3" required></textarea></div>
+      <button class="primary" type="submit">发表评论</button>
+    </form>
+    {{end}}
+    {{end}}
+  </section>
+  {{else}}
+  <div class="page-heading"><h1>{{if eq .View "pulls"}}合并请求{{else}}工单{{end}}</h1></div>
+  <div class="repo-layout">
+    <section class="panel">
+      <div class="browser-heading"><h2>全部{{if eq .View "pulls"}}合并请求{{else}}工单{{end}}</h2></div>
+      {{if .Items}}
+      <ul class="file-list discussion-list">
+        {{range .Items}}<li><a href="{{.URL}}"><code>#{{.ID}}</code><span>{{.Title}}</span><span class="entry-type">{{.State}}</span></a></li>{{end}}
+      </ul>
+      {{else}}<p class="preview-notice">暂无记录。</p>{{end}}
+    </section>
+    {{if .CanWrite}}
+    <section class="panel create-panel">
+      <h2>{{if eq .View "pulls"}}新建合并请求{{else}}新建工单{{end}}</h2>
+      <form action="{{.URL}}" method="post" class="stack">
+        <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="action" value="create">
+        <div><label for="discussion-name">标题</label><input id="discussion-name" name="title" maxlength="120" required></div>
+        <div><label for="discussion-body">说明</label><textarea id="discussion-body" name="body" rows="4"></textarea></div>
+        {{if eq .View "pulls"}}<div><label for="pull-base">目标分支</label><select id="pull-base" name="base" required><option value="">选择目标</option>{{range .Branches}}<option value="{{.Name}}">{{.Name}}</option>{{end}}</select></div>
+        <div><label for="pull-head">来源分支</label><select id="pull-head" name="head" required><option value="">选择来源</option>{{range .Branches}}<option value="{{.Name}}">{{.Name}}</option>{{end}}</select></div>{{end}}
+        <button class="primary" type="submit">创建</button>
+      </form>
+    </section>
+    {{end}}
+  </div>
+  {{end}}
+  {{end}}
+  {{template "copy-dialog"}}
+</main>
+{{end}}

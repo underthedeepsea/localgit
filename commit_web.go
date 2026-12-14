@@ -17,6 +17,29 @@ type changedFile struct {
 	Selected bool
 	Mode     string
 	Patch    filePatch
+	Review   bool
+	OldNotes map[int][]noteView
+	NewNotes map[int][]noteView
+}
+
+func (file *changedFile) addLineNotes(pull *pullRecord, reviewBase string, notes []noteView) {
+	for _, note := range notes {
+		if note.Base != pull.BaseOID || note.Head != pull.HeadOID || note.Line == 0 {
+			continue
+		}
+		switch {
+		case note.Side == "old" && note.OID == reviewBase && note.path() == file.OldPath:
+			if file.OldNotes == nil {
+				file.OldNotes = make(map[int][]noteView)
+			}
+			file.OldNotes[note.Line] = append(file.OldNotes[note.Line], note)
+		case note.Side == "new" && note.OID == pull.HeadOID && note.path() == file.NewPath:
+			if file.NewNotes == nil {
+				file.NewNotes = make(map[int][]noteView)
+			}
+			file.NewNotes[note.Line] = append(file.NewNotes[note.Line], note)
+		}
+	}
 }
 
 type commitDetail struct {
@@ -63,7 +86,15 @@ func (repo repository) browseCommit(ctx context.Context, browse *repoBrowser, ta
 	if len(parents) != 0 {
 		firstParent = parents[0]
 	}
-	changes, err := repo.commitChanges(ctx, firstParent, target.revision)
+	return repo.browseChanges(ctx, detail, firstParent, target.revision, target.file, func(file int) string {
+		request := target
+		request.file = file
+		return request.url(browse.Root)
+	})
+}
+
+func (repo repository) browseChanges(ctx context.Context, detail *commitDetail, base, head string, selected int, fileURL func(int) string) error {
+	changes, err := repo.commitChanges(ctx, base, head)
 	if errors.Is(err, errObjectLimit) {
 		detail.FilesNotice = "变更文件清单超过预览限制。"
 		return nil
@@ -76,14 +107,12 @@ func (repo repository) browseCommit(ctx context.Context, browse *repoBrowser, ta
 		changes = changes[:diffFileLimit]
 		detail.FilesNotice = "显示前 300 个变更文件。"
 	}
-	if target.file > len(changes) {
+	if selected > len(changes) {
 		return errObjectMissing
 	}
 
-	if target.file > 0 {
-		all := target
-		all.file = 0
-		detail.AllFiles = all.url(browse.Root)
+	if selected > 0 {
+		detail.AllFiles = fileURL(0)
 	} else if len(changes) > diffInline {
 		detail.DiffNotice = "当前展开前 6 个文件。点击变更清单中的文件，查看对应差异。"
 	}
@@ -96,13 +125,13 @@ func (repo repository) browseCommit(ctx context.Context, browse *repoBrowser, ta
 		} else if change.OldPath != "" && change.OldPath != change.NewPath {
 			file.From = displayGitName(change.OldPath)
 		}
-		file.Selected = target.file == file.Index
-		inline := target.file == 0 && file.Index <= diffInline
-		link := target
+		file.Selected = selected == file.Index
+		inline := selected == 0 && file.Index <= diffInline
+		view := 0
 		if !inline {
-			link.file = file.Index
+			view = file.Index
 		}
-		file.URL = link.url(browse.Root) + "#file-" + strconv.Itoa(file.Index)
+		file.URL = fileURL(view) + "#file-" + strconv.Itoa(file.Index)
 		detail.Files = append(detail.Files, file)
 		if !inline && !file.Selected {
 			continue
@@ -110,7 +139,7 @@ func (repo repository) browseCommit(ctx context.Context, browse *repoBrowser, ta
 		if change.OldMode != "000000" && change.NewMode != "000000" && change.OldMode != change.NewMode {
 			file.Mode = change.OldMode + " → " + change.NewMode
 		}
-		file.Patch, err = repo.filePatch(ctx, firstParent, target.revision, change)
+		file.Patch, err = repo.filePatch(ctx, base, head, change)
 		if err != nil {
 			return err
 		}

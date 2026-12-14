@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 )
 
 const maxGitBody = 2 << 30
@@ -98,9 +99,10 @@ func (a *app) gitHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	username, password, ok := r.BasicAuth()
+	var scope string
 	if ok {
 		var err error
-		ok, err = a.authenticate(username, password)
+		ok, scope, err = a.gitCredential(username, password, owner+"/"+name)
 		if err != nil {
 			a.gitError(w, err)
 			return
@@ -111,8 +113,18 @@ func (a *app) gitHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Git authentication required", http.StatusUnauthorized)
 		return
 	}
-	if username != owner {
+	key := owner + "/" + name
+	role, _, err := a.store.repoAccess(username, owner, name)
+	if err != nil {
+		a.gitError(w, err)
+		return
+	}
+	if role == "" {
 		http.NotFound(w, r)
+		return
+	}
+	if (scope == "read" || !canWrite(role)) && (action == "git-receive-pack" || query == "service=git-receive-pack") {
+		http.Error(w, "Git credential is read-only", http.StatusForbidden)
 		return
 	}
 	exists, err := a.store.repoExists(owner, name)
@@ -158,11 +170,64 @@ func (a *app) gitHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	ctx, cancel := context.WithCancel(r.Context())
+	var protectedEnv []string
+	receive := action == "git-receive-pack"
+	if receive {
+		lock := a.store.repoWriteLock(key)
+		lock.Lock()
+		defer lock.Unlock()
+		if err := r.Context().Err(); err != nil {
+			return
+		}
+		role, policy, err := a.store.repoAccess(username, owner, name)
+		if err != nil {
+			a.gitError(w, err)
+			return
+		}
+		ok := true
+		if scope != "" {
+			ok, scope, err = a.gitCredential(username, password, key)
+			if err != nil {
+				a.gitError(w, err)
+				return
+			}
+		}
+		if !ok || !canWrite(role) || scope == "read" {
+			http.Error(w, "Git write permission was revoked", http.StatusForbidden)
+			return
+		}
+		hooks, err := a.store.protectedHookPath()
+		if err != nil {
+			a.gitError(w, err)
+			return
+		}
+		ref := ""
+		if policy != nil && policy.Protected {
+			repo := repository{git: a.git, dir: a.store.repoPath(owner, name)}
+			ref, err = repo.defaultRef(r.Context())
+			if err != nil {
+				a.gitError(w, err)
+				return
+			}
+		}
+		protectedEnv = []string{"GIT_CONFIG_COUNT=2", "GIT_CONFIG_KEY_1=core.hooksPath", "GIT_CONFIG_VALUE_1=" + hooks, "LOCALGIT_PROTECTED_REF=" + ref}
+	}
+
+	runContext := r.Context()
+	if receive {
+		// Once admitted, receive-pack must finish before the repository unlocks.
+		runContext = context.Background()
+	}
+	ctx, cancel := context.WithCancel(runContext)
 	defer cancel()
 	command := exec.CommandContext(ctx, a.git.backend)
+	if receive {
+		command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		command.ExtraFiles = []*os.File{a.store.lock}
+	}
 	command.Env = append(append([]string{}, a.git.env...),
 		"GIT_PROJECT_ROOT="+filepath.Join(a.store.root, "repos"),
+		"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=transfer.hideRefs", "GIT_CONFIG_VALUE_0=refs/localgit",
 		"GIT_HTTP_EXPORT_ALL=1",
 		"PATH_INFO=/"+owner+"/"+name+".git/"+action,
 		"QUERY_STRING="+query,
@@ -173,10 +238,14 @@ func (a *app) gitHTTP(w http.ResponseWriter, r *http.Request) {
 		"HTTP_CONTENT_ENCODING="+r.Header.Get("Content-Encoding"),
 		"HTTP_GIT_PROTOCOL="+r.Header.Get("Git-Protocol"),
 	)
+	command.Env = append(command.Env, protectedEnv...)
 	if file != nil {
 		command.Stdin = file
 	}
 	command.Stderr = a.log.Writer()
+	if r.Context().Err() != nil {
+		return
+	}
 	output, err := command.StdoutPipe()
 	if err != nil {
 		a.gitError(w, err)
@@ -187,6 +256,16 @@ func (a *app) gitHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reader := bufio.NewReader(output)
+	defer func() {
+		if receive {
+			if _, err := io.Copy(io.Discard, reader); err != nil {
+				a.log.Printf("drain Git receive response: %v", err)
+			}
+		}
+		if err := command.Wait(); err != nil {
+			a.log.Printf("Git backend: %v", err)
+		}
+	}()
 	header, err := textproto.NewReader(reader).ReadMIMEHeader()
 	status := http.StatusOK
 	if err == nil && header.Get("Status") != "" {
@@ -197,9 +276,13 @@ func (a *app) gitHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err != nil {
-		cancel()
-		command.Wait()
+		if !receive {
+			cancel()
+		}
 		a.gitError(w, fmt.Errorf("parse Git response: %w", err))
+		return
+	}
+	if r.Context().Err() != nil {
 		return
 	}
 	for _, name := range []string{"Content-Type", "Content-Length", "Content-Encoding"} {
@@ -209,11 +292,10 @@ func (a *app) gitHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(status)
 	if _, err = io.Copy(w, reader); err != nil {
-		cancel()
+		if !receive {
+			cancel()
+		}
 		a.log.Printf("write Git response: %v", err)
-	}
-	if err := command.Wait(); err != nil {
-		a.log.Printf("Git backend: %v", err)
 	}
 }
 

@@ -1,0 +1,61 @@
+{{define "version-pages"}}
+<main id="main" class="shell workspace">
+  {{with .Extra}}
+  {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+  {{if eq .View "compare"}}
+  <section class="panel detail version-panel">
+    <h1>版本比较</h1>
+    <form action="{{.Root}}" method="get" class="version-form">
+      <input type="hidden" name="view" value="compare">
+      <div><label for="compare-base">基准版本</label><input id="compare-base" name="base" list="compare-refs" value="{{.Base}}" placeholder="branch:main" required></div>
+      <div><label for="compare-head">目标版本</label><input id="compare-head" name="head" list="compare-refs" value="{{.Head}}" placeholder="tag:v1.0.0" required></div>
+      <datalist id="compare-refs">{{range .Refs}}<option value="{{.}}">{{end}}</datalist>
+      <button class="primary" type="submit">比较</button>
+    </form>
+    <p class="hint">可填完整提交 SHA，也可选择分支或标签。比较显示两个版本的目录树差异。</p>
+    {{if .Diff}}<p class="hint"><a href="{{.BaseLink}}">浏览基准快照</a> · <a href="{{.HeadLink}}">浏览目标快照</a></p>{{end}}
+  </section>
+  {{with .Diff}}{{template "diff-comparison" .}}{{end}}
+  {{else if eq .View "tags"}}
+  <div class="page-heading"><h1>标签与发布</h1></div>
+  <div class="repo-layout">
+    <div class="stack versions-stack">
+      <section class="panel">
+        <div class="browser-heading"><h2>发布</h2></div>
+        {{range .Releases}}
+        <article class="release-card"><h3>{{.Title}}</h3><p class="hint"><code>{{.Tag}}</code> · {{.Author}} · {{.Date}}</p>
+          {{if .Notes}}<div class="commit-description">{{.Notes}}</div>{{end}}
+          <p class="hint"><a href="{{.Link}}">浏览快照 <code>{{.Commit}}</code></a> · <a href="{{.Archive}}">下载源码</a></p>
+        </article>
+        {{else}}<p class="preview-notice">还没有发布。</p>{{end}}
+      </section>
+      <section class="panel">
+        <div class="browser-heading"><h2>Git 标签</h2></div>
+        {{range .Tags}}<article class="release-card">
+          <h3><code>{{.Label}}</code></h3>
+          <p class="hint">{{if .Annotated}}附注标签{{else}}轻量标签{{end}}
+            {{if .Link}} · <a href="{{.Link}}">浏览快照</a> · <a href="{{.Archive}}">下载源码</a>{{end}}
+          </p>
+        </article>{{else}}<p class="preview-notice">推送 Git 标签后可在此查看。</p>{{end}}
+      </section>
+    </div>
+    {{if .CanWrite}}
+    <section class="panel create-panel">
+      <h2>创建发布</h2>
+      <form action="{{.Root}}?view=tags" method="post" class="stack">
+        <input type="hidden" name="csrf" value="{{$.CSRF}}">
+        <div><label for="release-tag">已有标签</label>
+          <select id="release-tag" name="tag" required><option value="">选择标签</option>{{range .Tags}}{{if .Commit}}<option value="{{.Name}}">{{.Label}}</option>{{end}}{{end}}</select>
+        </div>
+        <div><label for="release-title">标题</label><input id="release-title" name="title" required maxlength="120"></div>
+        <div><label for="release-notes">说明</label><textarea id="release-notes" name="notes" rows="4"></textarea></div>
+        <button class="primary" type="submit">发布</button>
+      </form>
+    </section>
+    {{end}}
+  </div>
+  {{end}}
+  {{end}}
+  {{template "copy-dialog"}}
+</main>
+{{end}}

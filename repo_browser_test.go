@@ -9,6 +9,7 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -97,7 +98,7 @@ func TestRepositoryBrowser(t *testing.T) {
 	if err := os.Symlink("/a-path-outside-the-repository", filepath.Join(dir, "external-link")); err != nil {
 		t.Fatal(err)
 	}
-	for i := 1; i <= dirPageSize+1; i++ {
+	for i := 1; i <= findResultLimit+1; i++ {
 		write(fmt.Sprintf("many/file-%03d", i), "page")
 	}
 	run("add", "--all")
@@ -107,6 +108,12 @@ func TestRepositoryBrowser(t *testing.T) {
 	hexBranch := strings.Repeat("f", 64)
 	run("branch", hexBranch)
 	write(document, newCode)
+	write("readme.MD", "# Usage for C#\n\n- **Install** the example\n- [open the guide](<./docs/%5Bguide%5D%20%2B%23%25.md#L2>)\n\n"+
+		"1. first step\n2. second step\n\n> Keep this note\n\n[Jump](#usage-for-c)\n\n"+
+		"![Remote image text](https://images.example.invalid/guide.png)\n\n"+
+		"<img src=\"https://images.example.invalid/raw.png\"><script>not executable</script>\n\n"+
+		"[Blocked script](javascript:alert%281%29)\n\n"+
+		"\x60\x60\x60go\n\tprintln(\"hello\")\n\x60\x60\x60\n")
 	write("binary.bin", "hello\x00changed")
 	write("文档/猫", "unicode path content\n")
 	if err := os.Chmod(filepath.Join(dir, "mode.sh"), 0755); err != nil {
@@ -116,6 +123,8 @@ func TestRepositoryBrowser(t *testing.T) {
 	run("add", "--all")
 	run("commit", "-qm", "Change the guide", "-m", "Explain <em>the change</em>.")
 	changed := run("rev-parse", "HEAD")
+	searchBranch := "feature/notes\u200b"
+	run("branch", searchBranch)
 	run("rm", "-q", "becomes-directory", "becomes-file/child")
 	write("becomes-directory/child", "new child marker\n")
 	write("becomes-file", "new parent marker\n")
@@ -136,13 +145,51 @@ func TestRepositoryBrowser(t *testing.T) {
 	run("merge", "-q", "--no-ff", "-m", "Merge topic", "merge-topic")
 	merged := run("rev-parse", "HEAD")
 	run("push", "--all", store.repoPath("alice", "example"))
+	run("tag", "v1", first)
+	run("tag", "-a", "v2", current, "-m", "Annotated version")
+	run("push", "--tags", store.repoPath("alice", "example"))
+	tagPage := webRequest(t, a, http.MethodGet, base+"?view=tags", nil, session)
+	get(base+"?view=tags", http.StatusOK, "v1", "v2", "附注标签", "轻量标签", "下载源码")
+	csrf := responseCookie(t, tagPage, csrfCookie)
+	publish := webRequest(t, a, http.MethodPost, base+"?view=tags",
+		url.Values{"csrf": {csrf.Value}, "tag": {"v1"}, "title": {"Initial release"}, "notes": {"<b>Preview notes</b>"}}, session, csrf)
+	if publish.Code != http.StatusSeeOther {
+		t.Fatalf("publish release: %d %s", publish.Code, publish.Body)
+	}
+	run("tag", "-f", "v1", current)
+	run("push", "--force", store.repoPath("alice", "example"), "refs/tags/v1")
+	get(base+"?view=tags", http.StatusOK, "Initial release", first, "&lt;b&gt;Preview notes&lt;/b&gt;")
+	archive := webRequest(t, a, http.MethodGet, base+"?view=archive&rev="+first, nil, session)
+	if archive.Code != http.StatusOK || archive.Header().Get("Content-Type") != "application/gzip" || archive.Body.Len() < 100 {
+		t.Fatalf("archive: %d, %d bytes", archive.Code, archive.Body.Len())
+	}
+	comparison := webRequest(t, a, http.MethodGet, base+"?view=compare&base=branch:feature%2Fdocs&head=tag:v2&file=2", nil, session)
+	if comparison.Code != http.StatusSeeOther ||
+		!strings.Contains(comparison.Header().Get("Location"), "base="+first+"&file=2&head="+current) {
+		t.Fatalf("compare alias did not pin both sides: %d %s", comparison.Code, comparison.Header().Get("Location"))
+	}
+	get(base+"?view=compare&base="+first+"&head="+current, http.StatusOK, "版本比较", "逐行差异", "复制补丁")
+	get(base+"?view=compare&base=tag:missing&head="+current, http.StatusBadRequest, "找不到")
 
-	get(base, http.StatusOK, "docs", "binary.bin", "提交历史", "克隆", "Preview Author", current[:8], "dev")
-	get((repoRequest{branch: "feature/docs"}).url(base), http.StatusOK, first[:8], "feature/docs")
+	rootPage := get(base, http.StatusOK, "docs", "binary.bin", "提交历史", "克隆", "Preview Author", current[:8], "dev",
+		"class=\"panel readme-pane\"", "Usage for C#", "readme-heading-usage-for-c", "<strong>Install</strong>",
+		"<ol><li>first step</li><li>second step</li></ol>", "<blockquote>Keep this note</blockquote>",
+		"open the guide</a>", "rev="+current+"#L2", "Remote image text", "&lt;script&gt;not executable&lt;/script&gt;",
+		"Blocked script", "println", "查看源文件")
+	for _, forbidden := range []string{"<img src=", "<script>not executable", `href="javascript:`, "images.example.invalid/guide.png"} {
+		if strings.Contains(rootPage, forbidden) {
+			t.Fatalf("README rendered unsafe markup %q", forbidden)
+		}
+	}
+	beforeReadme := get((repoRequest{branch: "feature/docs"}).url(base), http.StatusOK, first[:8], "feature/docs")
+	if strings.Contains(beforeReadme, "readme-pane") {
+		t.Fatal("README appeared in a snapshot before it was added")
+	}
 	get((repoRequest{branch: hexBranch}).url(base), http.StatusOK, first[:8], hexBranch)
 	get((repoRequest{revision: hexBranch}).url(base), http.StatusNotFound)
 	newFile := get((repoRequest{revision: current, path: document}).url(base), http.StatusOK,
-		"Current version", "代码路径", "快照", "复制代码", "复制路径")
+		"Current version", "代码路径", "快照", "复制代码", "复制路径", "复制永久链接",
+		`id="L1"`, `id="L2"`, `data-line="2" tabindex="-1"`, `data-permalink="/repos/alice/example?path=`)
 	assertCopyPayload(t, newFile, "file-code", newCode)
 	assertCopyPayload(t, newFile, "file-path", document)
 	body := get((repoRequest{revision: first, path: document}).url(base), http.StatusOK,
@@ -163,6 +210,38 @@ func TestRepositoryBrowser(t *testing.T) {
 	get((repoRequest{revision: current, path: "external-link"}).url(base), http.StatusOK, "符号链接", "/a-path-outside-the-repository")
 	get((repoRequest{revision: current, path: "many"}).url(base), http.StatusOK, "下一页", "file-060")
 	get((repoRequest{revision: current, path: "many", page: 2}).url(base), http.StatusOK, "上一页", "file-061")
+	get((repoRequest{revision: first, find: true, query: "DOCS/[GUIDE]"}).url(base), http.StatusOK,
+		"查找文件", "docs/[guide] &#43;#%.md", "path=docs%2F%5Bguide%5D&#43;%2B%23%25.md&amp;rev="+first)
+	pinnedBranch := repoRequest{branch: searchBranch, revision: first}
+	branchField := `name="branch" value="` + searchBranch + `"`
+	get(pinnedBranch.url(base), http.StatusOK, branchField)
+	branchSearch := pinnedBranch
+	branchSearch.find, branchSearch.query = true, "DOCS/[GUIDE]"
+	searchPage := html.UnescapeString(get(branchSearch.url(base), http.StatusOK, branchField, "查看最新"))
+	pinnedBranch.path = document
+	oldHit := pinnedBranch.url(base)
+	latestBranch := (repoRequest{branch: searchBranch}).url(base)
+	for _, href := range []string{oldHit, latestBranch} {
+		if !strings.Contains(searchPage, `href="`+href+`"`) {
+			t.Fatalf("search omitted branch-aware link %q", href)
+		}
+	}
+	sidebar := html.UnescapeString(get(oldHit, http.StatusOK, "Old version", branchField,
+		"文件树", "专注阅读", "自动换行", "/static/source.js"))
+	sibling := repoRequest{branch: searchBranch, revision: first, path: "before name.txt"}
+	if !strings.Contains(sidebar, `href="`+sibling.url(base)+`"`) || strings.Contains(sidebar, "renamed & final.txt") {
+		t.Fatal("file tree did not preserve the pinned branch and commit")
+	}
+	get(latestBranch, http.StatusOK, changed[:8], "Change the guide")
+	branchSearch.branch = "deleted-branch"
+	if page := get(branchSearch.url(base), http.StatusOK, "docs/[guide]"); strings.Contains(page, `name="branch"`) {
+		t.Fatal("deleted branch leaked into the search form")
+	}
+	get((repoRequest{revision: first, find: true, query: "readme"}).url(base), http.StatusOK, "没有找到")
+	get((repoRequest{revision: current, find: true, query: "README"}).url(base), http.StatusOK, "readme.MD")
+	get((repoRequest{revision: current, find: true, query: "MANY/FILE-"}).url(base), http.StatusOK, "最多显示 100 个", "file-100")
+	get((repoRequest{revision: current, find: true, query: strings.Repeat("查", 70)}).url(base), http.StatusOK, "没有找到")
+	get((repoRequest{revision: current, find: true, query: "文档/猫"}).url(base), http.StatusOK, "文档/猫")
 	get((repoRequest{history: true, revision: current}).url(base), http.StatusOK, "提交历史", "Preview Author", current[:8], "下一页")
 	get((repoRequest{history: true, revision: current, page: 2}).url(base), http.StatusOK, "First snapshot", first[:8], "上一页",
 		"href=\""+base+"?rev="+first+"\"", "rev="+first+"&amp;view=commit")
@@ -247,6 +326,10 @@ func TestRepositoryBrowser(t *testing.T) {
 	other = webRequest(t, a, http.MethodGet, (repoRequest{commit: true, revision: changed}).url(base), nil, begin("bobby"))
 	if other.Code != http.StatusNotFound || strings.Contains(other.Body.String(), "Change the guide") {
 		t.Fatalf("other account could access a private commit: %d", other.Code)
+	}
+	other = webRequest(t, a, http.MethodGet, (repoRequest{revision: current, find: true, query: "README"}).url(base), nil, begin("bobby"))
+	if other.Code != http.StatusNotFound || strings.Contains(other.Body.String(), "readme.MD") {
+		t.Fatalf("other account could search this private repository: %d", other.Code)
 	}
 }
 
