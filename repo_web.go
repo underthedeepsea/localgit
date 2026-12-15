@@ -39,6 +39,8 @@ type codeLine struct {
 }
 
 type repoBrowser struct {
+	Symbols     *symbolIndex
+	Markdown    *markdownDocument
 	Visual      visualProfile
 	Graph       []repoCommit
 	Watch, Refs string
@@ -215,13 +217,16 @@ func (a *app) repoPage(w http.ResponseWriter, r *http.Request, username string) 
 			role = "read"
 		}
 		switch params.Get("view") {
+		case "doc-image":
+			serveDocumentImage(w, r, repo, params)
+			return
 		case "tour":
 			a.tourPage(w, r, username, owner, name, root, repo, params)
 			return
 		case "tip", "journey", "frame":
 			a.visualData(w, r, username, repo, params)
 			return
-		case "compare", "tags", "archive":
+		case "compare", "tags", "archive", "release-preview":
 			a.repoExtras(w, r, username, owner, name, role, repo, params)
 			return
 		case "settings", "issues", "pulls":
@@ -424,6 +429,19 @@ func (repo repository) browseCode(ctx context.Context, browse *repoBrowser, targ
 		browse.Permalink = (repoRequest{revision: target.revision, path: target.path}).url(browse.Root)
 		if err := repo.browseFile(ctx, browse, entry); err != nil {
 			return err
+		}
+		if entry.Kind == "blob" && len(browse.Lines) > 0 && (isMarkdown(target.path) || strings.HasSuffix(target.path, ".go")) {
+			lines := make([]string, len(browse.Lines))
+			for i, line := range browse.Lines {
+				lines[i] = line.Text
+			}
+			content := strings.Join(lines, "\n")
+			if isMarkdown(target.path) {
+				doc := renderDocument(content, browse.Root, target, "readme")
+				browse.Markdown = &doc
+			} else {
+				browse.Symbols = repo.goSymbols(ctx, target, browse.Root, content)
+			}
 		}
 		browse.Explorer = repo.fileExplorer(ctx, browse.Root, target)
 		return nil

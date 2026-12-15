@@ -163,14 +163,22 @@ func TestRepositoryBrowser(t *testing.T) {
 	tagPage := webRequest(t, a, http.MethodGet, base+"?view=tags", nil, session)
 	get(base+"?view=tags", http.StatusOK, "v1", "v2", "附注标签", "轻量标签", "下载源码")
 	csrf := responseCookie(t, tagPage, csrfCookie)
+	previewForm := url.Values{"csrf": {csrf.Value}, "tag": {"v1"}, "notes": {"## 示例\n\n- **预览**\n- [说明](mode.sh#L1)"}}
+	dryRun := webRequest(t, a, http.MethodPost, base+"?view=release-preview", previewForm, session, csrf)
+	if dryRun.Code != http.StatusOK || !strings.Contains(dryRun.Body.String(), "<strong>预览</strong>") || !strings.Contains(dryRun.Body.String(), first+"#L1") || dryRun.Header().Get("X-Orbit-Preview") != "markdown" {
+		t.Fatalf("release preview %d %s", dryRun.Code, dryRun.Body.String())
+	}
+	if strings.Contains(get(base+"?view=tags", 200), "draft-heading-") {
+		t.Fatal("preview saved a release")
+	}
 	publish := webRequest(t, a, http.MethodPost, base+"?view=tags",
-		url.Values{"csrf": {csrf.Value}, "tag": {"v1"}, "title": {"Initial release"}, "notes": {"<b>Preview notes</b>"}}, session, csrf)
+		url.Values{"csrf": {csrf.Value}, "tag": {"v1"}, "title": {"Initial release"}, "notes": {"<b>Preview notes</b>\n\n## Release notes\n\n**Ready** [file](mode.sh#L1)"}}, session, csrf)
 	if publish.Code != http.StatusSeeOther {
 		t.Fatalf("publish release: %d %s", publish.Code, publish.Body)
 	}
 	run("tag", "-f", "v1", current)
 	run("push", "--force", store.repoPath("alice", "example"), "refs/tags/v1")
-	get(base+"?view=tags", http.StatusOK, "Initial release", first, "&lt;b&gt;Preview notes&lt;/b&gt;")
+	get(base+"?view=tags", http.StatusOK, "Initial release", first, "&lt;b&gt;Preview notes&lt;/b&gt;", "<strong>Ready</strong>", first+"#L1", "-heading-release-notes")
 	archive := webRequest(t, a, http.MethodGet, base+"?view=archive&rev="+first, nil, session)
 	if archive.Code != http.StatusOK || archive.Header().Get("Content-Type") != "application/gzip" || archive.Body.Len() < 100 {
 		t.Fatalf("archive: %d, %d bytes", archive.Code, archive.Body.Len())
@@ -211,7 +219,7 @@ func TestRepositoryBrowser(t *testing.T) {
 	get((repoRequest{branch: hexBranch}).url(base), http.StatusOK, first[:8], hexBranch)
 	get((repoRequest{revision: hexBranch}).url(base), http.StatusNotFound)
 	newFile := get((repoRequest{revision: current, path: document}).url(base), http.StatusOK,
-		"Current version", "代码路径", "快照", "复制代码", "复制路径", "复制永久链接",
+		"Current version", "代码路径", "快照", "复制源码", "复制路径", "复制永久链接",
 		`id="L1"`, `id="L2"`, `data-line="2" tabindex="-1"`, `data-permalink="/repos/alice/example?path=`)
 	assertCopyPayload(t, newFile, "file-code", newCode)
 	assertCopyPayload(t, newFile, "file-path", document)
@@ -356,13 +364,39 @@ func TestRepositoryBrowser(t *testing.T) {
 	if other.Code != http.StatusNotFound || strings.Contains(other.Body.String(), "readme.MD") {
 		t.Fatalf("other account could search this private repository: %d", other.Code)
 	}
+	image := string([]byte{137, 80, 78, 71, 13, 10, 26, 10}) + "test"
+	write("photo.png", image)
+	write("nested/docs.md", "## Docs\n\n![photo](../photo.png)")
+	write("fake.png", "<script>bad()</script>")
+	write("jump/entry.go", "package jump\nimport \"study/shell/fib\"\n//line unrelated.go:8000\nfunc entry() {\n fib.Fib()\n other()\n}\n")
+	write("jump/helper.go", "package jump\nfunc other() {}\n")
+	write("fib/fib.go", "package fib\nfunc Fib() {}\n")
+	run("add", "jump", "fib")
+	run("add", "photo.png", "fake.png", "nested/docs.md")
 	write("main.go", "package main\nfunc main() {}\n")
 	run("add", "main.go")
 	run("commit", "-qm", "First main")
 	initialMain := run("rev-parse", "HEAD")
+	write("go.mod", "module study/shell\n")
+	write("fib/fib.go", "package fib\n\nfunc Fib() {}\n")
+	run("add", "go.mod", "fib/fib.go")
 	write("main.go", "package main\n// </script><script>alert(1)</script>\nfunc main() { nothing() }\n")
 	run("commit", "-qam", "Updated main")
 	run("push", store.repoPath("alice", "example"), "HEAD:refs/heads/tour-preview")
+	imagePath := base + "?view=doc-image&rev=" + initialMain + "&path="
+	img := webRequest(t, a, http.MethodGet, imagePath+"photo.png", nil, session)
+	if img.Code != 200 || img.Header().Get("Content-Type") != "image/png" || img.Body.String() != image {
+		t.Fatal("pinned image did not render")
+	}
+	if res := webRequest(t, a, http.MethodGet, imagePath+"photo.png", nil, begin("bobby")); res.Code != 404 {
+		t.Fatal("private image leaked")
+	}
+	get(imagePath+"fake.png", 404)
+	get(imagePath+"../photo.png", 404)
+	get(base+"?rev="+initialMain+"&path=nested/docs.md", 200, "预览 Markdown", "view=doc-image", "readme-heading-docs")
+	get(base+"?rev="+initialMain+"&path=jump/entry.go", 200, "跳转到代码块", "source-symbols", `"Start":4,"End":7`, `"fib.Fib"`, initialMain+"#L2", `"Candidate":true`, "jump/helper.go")
+	currentJump := run("rev-parse", "HEAD")
+	get(base+"?rev="+currentJump+"&path=jump/entry.go", 200, currentJump+"#L3", `"Candidate":false`)
 	tour := get(base+"?view=tour&branch=tour-preview", 200, "tour-old", "tour-new", "main.go", initialMain[:8], `data-shot="time"`, `data-shot="diff"`)
 	if strings.Contains(tour, "</script><script>alert(1)") {
 		t.Fatal("tour embedded executable file contents")

@@ -180,8 +180,11 @@
           {{if .Lines}}<span class="entry-total">{{len .Lines}} 行</span>{{end}}
         </nav>
         <div class="copy-actions">
+          {{if and .Lines (not .Markdown)}}<button type="button" class="quiet" id="open-calls" hidden title="三维函数调用图" aria-haspopup="dialog">{{template "icon" "calls"}}调用图</button>{{end}}
+          {{if .Lines}}<button type="button" class="quiet" id="jump-code" hidden title="跳转到代码块或行号 (G)" aria-keyshortcuts="g" aria-haspopup="dialog">{{template "icon" "search"}}跳转 <kbd>G</kbd></button>{{end}}
+          {{if .Markdown}}<button type="button" class="quiet" id="markdown-toggle" hidden>预览 Markdown</button>{{end}}
           {{if .CopyCode}}
-          <button class="quiet copy-button" type="button" data-copy="file-code">{{template "icon" "copy"}}<span>复制代码</span></button>
+          <button class="quiet copy-button" type="button" data-copy="file-code">{{template "icon" "copy"}}<span>{{if .Markdown}}复制源码{{else}}复制代码{{end}}</span></button>
           <span id="file-code" data-copy-base64="{{.CopyCode}}" hidden></span>
           <button class="icon-button" type="button" id="wrap-code" aria-pressed="false" aria-label="自动换行" title="自动换行">{{template "icon" "wrap"}}</button>
           <button class="icon-button" type="button" id="focus-code" aria-pressed="false" aria-label="专注阅读" title="专注阅读">{{template "icon" "expand"}}{{template "icon" "shrink"}}</button>
@@ -192,6 +195,18 @@
       {{if .Notice}}
       <p class="preview-notice">{{.Notice}}</p>
       {{else}}
+      {{with .Markdown}}<div id="file-preview" hidden>{{template "markdown-body" .}}</div>{{end}}
+      {{with .Symbols}}<script type="application/json" id="source-symbols">{{.}}</script>{{end}}
+      {{if not .Markdown}}{{template "call-explorer" .}}{{end}}
+      <dialog class="jump-dialog" aria-label="跳转到代码块或行号">
+        <div class="jump-search">
+          {{template "icon" "search"}}
+          <input type="search" aria-label="搜索代码块或行号" placeholder="输入函数名、行号或范围，如 12-24" autocomplete="off" spellcheck="false" maxlength="150">
+          <button type="button" class="icon-button" aria-label="关闭跳转">{{template "icon" "close"}}</button>
+        </div>
+        <div class="jump-results"></div>
+        <footer><span></span><span>↑ ↓ 选择　↵ 跳转</span></footer>
+      </dialog>
       <div class="source-window">
         <pre class="file-content" id="repo-source" aria-labelledby="file-title" data-permalink="{{.Permalink}}" data-file="{{.File}}"><code>{{range .Lines}}<span class="source-line" id="L{{.Number}}"><button type="button" class="line-number" data-line="{{.Number}}" tabindex="{{if eq .Number 1}}0{{else}}-1{{end}}" aria-label="选择第 {{.Number}} 行" aria-pressed="false">{{.Number}}</button><span class="source-text">{{.Text}}</span></span>{{end}}</code></pre>
         <canvas class="minimap" aria-hidden="true" hidden></canvas>

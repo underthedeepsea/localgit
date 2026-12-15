@@ -1,34 +1,58 @@
 {{define "render-readme"}}
 <section class="panel readme-pane" aria-labelledby="readme-title">
-  <div class="browser-heading">
+  <div class="browser-heading md-toolbar">
     <h2 id="readme-title">{{template "icon" "book"}}{{.Name}}</h2>
-    <a href="{{.URL}}">查看源文件</a>
+    <div class="md-actions">
+      {{template "markdown-toc" .Document}}
+      <a href="{{.URL}}">查看源文件</a>
+      <button type="button" class="icon-button md-expand" title="展开阅读" aria-label="展开阅读" aria-pressed="false" hidden>{{template "icon" "expand"}}{{template "icon" "shrink"}}</button>
+    </div>
   </div>
-  {{if .Notice}}
-  <p class="preview-notice">{{.Notice}}</p>
-  {{else}}
-  <div class="readme-body">
-    {{range .Blocks}}
-    {{if eq .Kind "heading"}}
-      {{if eq .Level 1}}<h3 id="{{.ID}}">{{template "readme-inline" .Text}}</h3>
-      {{else if eq .Level 2}}<h4 id="{{.ID}}">{{template "readme-inline" .Text}}</h4>
-      {{else if eq .Level 3}}<h5 id="{{.ID}}">{{template "readme-inline" .Text}}</h5>
-      {{else}}<h6 id="{{.ID}}">{{template "readme-inline" .Text}}</h6>{{end}}
-    {{else if eq .Kind "code"}}
-    <pre tabindex="0" aria-label="README 代码"><code>{{.Raw}}</code></pre>
-    {{else if eq .Kind "quote"}}
-    <blockquote>{{template "readme-inline" .Text}}</blockquote>
-    {{else if eq .Kind "ordered"}}
-    <ol>{{range .Items}}<li>{{template "readme-inline" .}}</li>{{end}}</ol>
-    {{else if eq .Kind "unordered"}}
-    <ul>{{range .Items}}<li>{{template "readme-inline" .}}</li>{{end}}</ul>
-    {{else}}
-    <p>{{template "readme-inline" .Text}}</p>
-    {{end}}
-    {{end}}
-  </div>
-  {{end}}
+  {{if .Notice}}<p class="preview-notice">{{.Notice}}</p>
+  {{else}}{{template "markdown-body" .Document}}{{end}}
 </section>
 {{end}}
 
-{{define "readme-inline"}}{{range .}}{{if .URL}}<a href="{{.URL}}" rel="noreferrer">{{.Text}}</a>{{else if eq .Kind "code"}}<code>{{.Text}}</code>{{else if eq .Kind "strong"}}<strong>{{.Text}}</strong>{{else if eq .Kind "em"}}<em>{{.Text}}</em>{{else}}{{.Text}}{{end}}{{end}}{{end}}
+{{define "markdown-toc"}}{{if or (gt (len .Headings) 1) .Snippets}}
+<details class="md-toc">
+  <summary>{{template "icon" "tree"}}目录<span class="disclosure"></span></summary>
+  <nav aria-label="文档目录">
+    {{range .Headings}}<a class="depth-{{.Level}}" href="#{{.ID}}">{{.Label}}</a>{{end}}
+    {{if .Snippets}}<strong>代码块</strong>{{range .Snippets}}<a class="snippet" href="#{{.ID}}">{{if .Label}}{{.Label}}{{else}}空代码块{{end}}</a>{{end}}{{end}}
+  </nav>
+</details>
+{{end}}{{end}}
+
+{{define "markdown-body"}}<div class="md-body">{{template "markdown-nodes" .Blocks}}</div>{{end}}
+{{define "markdown-preview"}}<div class="md-body"{{with .TitleID}} id="{{.}}"{{end}}>{{template "markdown-nodes" .Blocks}}</div>{{end}}
+
+{{define "markdown-nodes"}}{{range . -}}
+{{if eq .Kind "heading" -}}
+  {{if eq .Level 1}}<h3 id="{{.ID}}">{{template "markdown-nodes" .Children}}</h3>
+  {{else if eq .Level 2}}<h4 id="{{.ID}}">{{template "markdown-nodes" .Children}}</h4>
+  {{else if eq .Level 3}}<h5 id="{{.ID}}">{{template "markdown-nodes" .Children}}</h5>
+  {{else}}<h6 id="{{.ID}}">{{template "markdown-nodes" .Children}}</h6>{{end}}
+{{- else if eq .Kind "code"}}<figure class="md-code"{{with .ID}} id="{{.}}"{{end}}><figcaption><span>{{if .Label}}{{.Label}}{{else}}纯文本{{end}}{{with .ID}}<a href="#{{.}}" aria-label="定位代码块" title="定位代码块">{{template "icon" "link"}}</a>{{end}}</span><button type="button" class="md-copy" hidden>{{template "icon" "copy"}}复制代码</button></figcaption><pre tabindex="0"><code data-lang="{{.Label}}">{{.Value}}</code></pre></figure>
+{{- else if eq .Kind "quote"}}<blockquote{{if .Label}} data-note="{{.Label}}"{{end}}>{{if .Label}}<strong class="md-note-title">{{.Label}}</strong>{{end}}{{template "markdown-nodes" .Children}}</blockquote>
+{{- else if eq .Kind "ol"}}<ol{{if ne .Level 1}} start="{{.Level}}"{{end}}>{{template "markdown-nodes" .Children}}</ol>
+{{- else if eq .Kind "ul"}}<ul>{{template "markdown-nodes" .Children}}</ul>
+{{- else if eq .Kind "li"}}<li>{{template "markdown-nodes" .Children}}</li>
+{{- else if eq .Kind "task"}}<input type="checkbox" aria-label="{{if .Checked}}已完成{{else}}未完成{{end}}" disabled{{if .Checked}} checked{{end}}>
+{{- else if eq .Kind "table"}}<div class="md-table" role="region" aria-label="文档表格" tabindex="0"><table>{{template "markdown-nodes" .Children}}</table></div>
+{{- else if eq .Kind "thead"}}<thead><tr>{{template "markdown-nodes" .Children}}</tr></thead>
+{{- else if eq .Kind "tr"}}<tr>{{template "markdown-nodes" .Children}}</tr>
+{{- else if eq .Kind "th"}}<th scope="col" class="align-{{.Label}}">{{template "markdown-nodes" .Children}}</th>
+{{- else if eq .Kind "td"}}<td class="align-{{.Label}}">{{template "markdown-nodes" .Children}}</td>
+{{- else if eq .Kind "p"}}<p>{{template "markdown-nodes" .Children}}</p>
+{{- else if eq .Kind "inline"}}<code>{{.Value}}</code>
+{{- else if eq .Kind "literal"}}<pre class="md-literal">{{.Value}}</pre>
+{{- else if eq .Kind "rule"}}<hr>
+{{- else if eq .Kind "strong"}}<strong>{{template "markdown-nodes" .Children}}</strong>
+{{- else if eq .Kind "em"}}<em>{{template "markdown-nodes" .Children}}</em>
+{{- else if eq .Kind "strike"}}<del>{{template "markdown-nodes" .Children}}</del>
+{{- else if eq .Kind "link"}}{{if .URL}}<a href="{{.URL}}" rel="noreferrer">{{.Value}}{{template "markdown-nodes" .Children}}</a>{{else}}{{.Value}}{{template "markdown-nodes" .Children}}{{end}}
+{{- else if eq .Kind "image"}}{{if .URL}}<img src="{{.URL}}" loading="lazy" decoding="async" alt="{{.Value}}">{{else}}{{.Value}}{{end}}
+{{- else if eq .Kind "group"}}{{template "markdown-nodes" .Children}}
+{{- else}}{{.Value}}{{if .Break}}<br>{{end}}
+{{- end -}}
+{{end}}{{end}}

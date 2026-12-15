@@ -50,17 +50,17 @@ if (copyDialog) {
   });
 }
 
+async function copyValue(button,value) {
+  try {
+    await navigator.clipboard.writeText(value);
+    showCopied(button);
+  } catch {
+    showManualCopy(value, button);
+  }
+}
+
 document.querySelectorAll("[data-copy]").forEach((button) => {
-  button.addEventListener("click", async () => {
-    const target = document.getElementById(button.dataset.copy);
-    const value = textToCopy(target);
-    try {
-      await navigator.clipboard.writeText(value);
-      showCopied(button);
-    } catch {
-      showManualCopy(value, button);
-    }
-  });
+  button.addEventListener("click", () => copyValue(button,textToCopy(document.getElementById(button.dataset.copy))));
 });
 
 function initializeLineLinks(source) {
@@ -172,6 +172,14 @@ function initializeLineLinks(source) {
   if (window.location.hash) {
     openFragment();
   }
+  return (first,last=first)=>{
+    if(!rows[first-1]||!rows[last-1])return;
+    const hash="#L"+first+(first===last?"":"-L"+last);
+    if(location.hash!==hash)history.pushState(null,"",hash);
+    highlight(first,last,false);
+    setFocusable(first);
+    rows[first-1].scrollIntoView({block:"center",inline:"nearest"});
+  };
 }
 
 const editor = document.querySelector(".editor");
@@ -220,7 +228,7 @@ document.addEventListener("click", event => {
   }
 });
 document.addEventListener("keydown", event => {
-  if (event.key !== "Escape" || copyDialog?.open) return;
+  if (event.key !== "Escape" || document.querySelector("dialog[open]")) return;
   for (const menu of menus) {
     if (menu.open) {
       menu.open = false;

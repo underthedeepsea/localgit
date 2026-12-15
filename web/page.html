@@ -25,13 +25,24 @@
   <script src="/static/syntax.js" defer></script>
   <script src="/static/pulse.js" defer></script>
   <script src="/static/prism.js" defer></script>
+  {{if or (and .Browser (or .Browser.Readme .Browser.Markdown)) (and .Extra (eq .Extra.View "tags"))}}
+  <link rel="stylesheet" href="/static/markdown.css">
+  <script src="/static/markdown.js" defer></script>
+  {{end}}
   {{if eq .View "repo"}}<script src="/static/spatial.js" defer></script>{{end}}
   {{if and .Browser .Browser.Visual.StartPath}}<script src="/static/journey.js" defer></script>{{end}}
   {{if and .Browser .Browser.HistoryView}}<script src="/static/graph.js" defer></script>{{end}}
   {{if and .Browser .Browser.Entries}}<script src="/static/directory.js" defer></script>{{end}}
   {{if or (and .Browser .Browser.DetailView) .Extra .Collab}}<script src="/static/replay.js" defer></script>{{end}}
   {{end}}
-  {{if and .Browser .Browser.Lines}}<script src="/static/source.js" defer></script>{{end}}
+  {{if and .Browser .Browser.Lines}}
+  <script src="/static/source.js" defer></script>
+  {{if not .Browser.Markdown}}
+  <link rel="stylesheet" href="/static/calls.css">
+  <script src="/static/call-space.js" defer></script>
+  <script src="/static/calls.js" defer></script>
+  {{end}}
+  {{end}}
   {{end}}
 </head>
 <body class="view-{{.View}}">

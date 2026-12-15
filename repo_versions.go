@@ -22,11 +22,14 @@ type versionTag struct {
 }
 
 type releaseView struct {
+	Document             markdownDocument
+	ID, DateLabel, Short string
 	releaseRecord
 	Link, Archive string
 }
 
 type repoExtraPage struct {
+	Draft                   releaseRecord
 	Root, View, Code, Error string
 	CanWrite                bool
 	Refs                    []string
@@ -148,14 +151,44 @@ func (a *app) repoExtras(w http.ResponseWriter, r *http.Request, user, owner, na
 			http.Redirect(w, r, extraURL(root, "compare", link), http.StatusSeeOther)
 			return
 		}
+	case "release-preview":
+		if !acceptMethod(w, r, http.MethodPost) {
+			return
+		}
+		if !canWrite(role) {
+			a.notFound(w, r, user)
+			return
+		}
+		notes := strings.TrimSpace(r.PostForm.Get("notes"))
+		if len(notes) > 8<<10 || !utf8.ValidString(notes) {
+			http.Error(w, "发布说明最多为 8 KiB。", http.StatusBadRequest)
+			return
+		}
+		req := repoRequest{}
+		if tag := r.PostForm.Get("tag"); tag != "" {
+			oid, err := repo.version(ctx, "tag:"+tag)
+			if err != nil {
+				http.Error(w, "标签已不可用，请刷新后重新选择。", http.StatusBadRequest)
+				return
+			}
+			req.revision = oid
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("X-Orbit-Preview", "markdown")
+		doc := releaseDocument(strings.TrimSpace(r.PostForm.Get("title")), notes, root, req, "draft")
+		if err := pages.ExecuteTemplate(w, "markdown-preview", doc); err != nil {
+			a.log.Printf("render release preview: %v", err)
+		}
+		return
 	case "tags":
 		if r.Method == http.MethodPost {
 			if !canWrite(role) {
 				a.notFound(w, r, user)
 				return
 			}
+			page.Draft = releaseRecord{Tag: r.PostForm.Get("tag"), Title: r.PostForm.Get("title"), Notes: r.PostForm.Get("notes")}
 			if err := a.createRelease(ctx, repo, owner+"/"+name, user, r.PostForm); errors.Is(err, errObjectMissing) {
-				page.Error = "选择已有且指向提交的标签，并填写标题（最多 120 字）。"
+				page.Error = "请选择有效标签，标题限 120 字，说明限 8 KiB。"
 			} else if errors.Is(err, errExists) {
 				page.Error = "该标签已经发布。"
 			} else if err != nil {
@@ -264,8 +297,20 @@ func (a *app) loadTags(ctx context.Context, repo repository, key string, page *r
 		page.Tags = append(page.Tags, tag)
 	}
 	for _, record := range state.Releases[key] {
-		page.Releases = append(page.Releases, releaseView{releaseRecord: record, Link: (repoRequest{revision: record.Commit}).url(page.Root),
-			Archive: extraURL(page.Root, "archive", url.Values{"rev": {record.Commit}})})
+		req := repoRequest{revision: record.Commit}
+		id := fmt.Sprintf("release-%x", sha256.Sum256([]byte(record.Tag)))[:24]
+		view := releaseView{releaseRecord: record, ID: id, DateLabel: record.Date, Short: record.Commit, Link: req.url(page.Root),
+			Archive: extraURL(page.Root, "archive", url.Values{"rev": {record.Commit}})}
+		if len(view.Short) > 8 {
+			view.Short = view.Short[:8]
+		}
+		if at, err := time.Parse(time.RFC3339Nano, record.Date); err == nil {
+			view.DateLabel = at.Local().Format("2006-01-02 15:04 -07:00")
+		}
+		if record.Notes != "" {
+			view.Document = releaseDocument(record.Title, record.Notes, page.Root, req, id)
+		}
+		page.Releases = append(page.Releases, view)
 	}
 	sort.Slice(page.Releases, func(i, j int) bool {
 		return page.Releases[i].Date > page.Releases[j].Date ||

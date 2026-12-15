@@ -1,0 +1,41 @@
+{{define "call-explorer"}}
+<div class="call-return" hidden>
+  <a>{{template "icon" "arrow"}}<span></span></a>
+  <button type="button" class="icon-button" aria-label="隐藏返回位置">{{template "icon" "close"}}</button>
+</div>
+<aside class="call-peek" aria-label="函数悬浮预览" hidden>
+  <header><strong></strong><span></span><button type="button" class="icon-button" aria-label="关闭函数预览">{{template "icon" "close"}}</button></header>
+  <div class="call-sample"></div>
+  <footer><button type="button">{{template "icon" "calls"}}调用图</button><a>查看定义 {{template "icon" "arrow"}}</a></footer>
+</aside>
+<dialog class="call-dialog" aria-labelledby="calls-title">
+  <header class="call-header">
+    {{template "icon" "calls"}}<h2 id="calls-title">函数调用图</h2>
+    <span class="call-snapshot">{{.File}}　·　{{.Short}}</span>
+    <button type="button" class="icon-button call-close" aria-label="关闭调用图" title="关闭 (Esc)">{{template "icon" "close"}}</button>
+  </header>
+  <div class="call-layout">
+    <section class="call-world" aria-label="三维函数关系">
+      <div class="call-stage">
+        <canvas aria-hidden="true"></canvas>
+        <div class="call-stars"></div>
+      </div>
+      <div class="call-tools">
+        <button type="button" class="icon-button" aria-label="缩小" data-camera="out">−</button>
+        <button type="button" class="icon-button" aria-label="放大" data-camera="in">{{template "icon" "plus"}}</button>
+        <button type="button" class="icon-button" aria-label="重置视角" data-camera="reset">{{template "icon" "center"}}</button>
+      </div>
+      <div class="call-legend"><span></span><small>拖动旋转 · 滚轮缩放</small></div>
+    </section>
+    <aside class="call-panel" aria-label="函数详情">
+      <div class="call-focus">
+        <div class="call-location"></div>
+        <h3></h3>
+        <div class="call-sample"></div>
+        <a class="call-visit">进入源码 <span>{{template "icon" "arrow"}}</span></a>
+      </div>
+      <div class="call-neighbors"></div>
+    </aside>
+  </div>
+</dialog>
+{{end}}

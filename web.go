@@ -93,10 +93,10 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	switch r.URL.Path {
-	case "/static/tour.js", "/static/tour.css", "/static/spatial.js", "/static/spatial.css", "/static/graph.js", "/static/journey.js",
+	case "/static/markdown.css", "/static/markdown.js", "/static/tour.js", "/static/tour.css", "/static/spatial.js", "/static/spatial.css", "/static/graph.js", "/static/journey.js",
 		"/static/prism.js", "/static/pulse.css", "/static/pulse.js", "/static/syntax.js", "/static/replay.js", "/static/directory.js",
 		"/static/cinema.css", "/static/cinema.js", "/static/gateway.jpg", "/static/app.css", "/static/app.js",
-		"/static/source.js", "/static/orbit.jpg", "/static/orbit.svg":
+		"/static/source.js", "/static/calls.css", "/static/calls.js", "/static/call-space.js", "/static/orbit.jpg", "/static/orbit.svg":
 		if !acceptMethod(w, r, http.MethodGet) {
 			return
 		}
@@ -223,7 +223,12 @@ func readForm(w http.ResponseWriter, r *http.Request) bool {
 		http.Error(w, "无效的表单格式。", http.StatusUnsupportedMediaType)
 		return false
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+	limit := int64(16 << 10)
+	// Percent encoding can triple the size of the 8 KiB notes field.
+	if view := r.URL.Query().Get("view"); strings.HasPrefix(r.URL.Path, "/repos/") && (view == "tags" || view == "release-preview") {
+		limit = 32 << 10
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "无法读取表单。", http.StatusBadRequest)
 		return false

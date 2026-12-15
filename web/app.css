@@ -238,17 +238,6 @@ details[open] > summary .disclosure { transform: rotate(225deg); margin-top: .18
 @media (min-width: 60rem) {
   .directory-layout:has(.readme-pane) { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 1.2rem; }
 }
-.readme-body { padding: clamp(.9rem, 3vw, 1.5rem); color: var(--ink); font-size: .93rem; overflow-wrap: anywhere; }
-.readme-body > * + * { margin-top: .8rem; }
-.readme-body h3 { font-size: clamp(1.35rem, 3vw, 1.85rem); line-height: 1.25; }
-.readme-body h4 { font-size: 1.18rem; }
-.readme-body h5, .readme-body h6 { font-size: 1rem; }
-.readme-body :where(h4, h5, h6) { margin-bottom: .1rem; }
-.readme-body :where(ol, ul) { padding-inline-start: 1.35rem; margin-bottom: 0; }
-.readme-body blockquote { border-inline-start: 3px solid #3e857f; margin-inline: 0; margin-bottom: 0; padding: .12rem .75rem; color: var(--muted); }
-.readme-body :not(pre) > code { font-size: .88em; border-radius: .2rem; padding: .06em .25em; color: var(--accent); background: var(--accent-paper); }
-.readme-body pre code { overflow-wrap: normal; }
-
 .version-panel { margin-block: .75rem; }
 .version-panel h1 { font-size: 1.45rem; }
 .version-form { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto; gap: .65rem; align-items: end; margin: .65rem 0; }
@@ -445,8 +434,6 @@ body:has(.editor.fullscreen) { overflow: hidden; }
 .diff-lines { background: var(--code); }
 .diff-added .diff-marker { color: #63eda2; }
 .diff-removed .diff-marker { color: #ff7689; }
-.readme-body { line-height: 1.75; }
-.readme-body pre { white-space: pre; }
 @media (prefers-reduced-motion: no-preference) {
   .workspace { animation: appear .2s ease-out; }
   .disclosure { transition: transform .16s; }
