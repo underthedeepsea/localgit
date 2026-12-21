@@ -23,6 +23,30 @@ body > .space .shade { background:linear-gradient(95deg,#080910f0,#08091042 69%,
 .repo-tabs a[aria-current] { color:white; }
 .repo-tabs a[aria-current]::after { background:linear-gradient(90deg,#b299ff,#97dcff); }
 .repo-tabs { border-color:#d6d7ff1a; }
+.repo-actions { position:relative; display:flex; align-items:center; gap:.7rem; flex:none; }
+.archive-menu summary { min-height:2.65rem; gap:.6rem; padding-inline:1.08rem; list-style:none; cursor:pointer;
+  font-size:.92rem; color:#e2e6ff; background:#b5c6ff13; border-color:#cadbff30; border-radius:2rem; }
+.archive-menu summary::-webkit-details-marker { display:none; }
+.archive-menu summary .icon { width:1.12rem; height:1.12rem; }
+.archive-menu[open] summary,.archive-menu summary:hover { background:#b1baff28; border-color:#b5c8ff66; color:#fff; }
+.archive-popup { position:absolute; z-index:5; right:0; top:calc(100% + .6rem); padding:1.12rem;
+  width:min(22rem,calc(100vw - 3rem)); border-radius:1.18rem; background:linear-gradient(115deg,#24263b,#111422);
+  box-shadow:var(--rim),0 1rem 3rem #03041466; }
+.archive-revision,.archive-revision code { display:flex; align-items:center; gap:.52rem; }
+.archive-revision { justify-content:space-between; margin-bottom:.86rem; font-size:.92rem; font-weight:590; }
+.archive-revision code { font-size:.8rem; color:#a4e9db; font-weight:500; }
+.archive-popup p { color:var(--muted); margin:.78rem 0 0; font-size:.8rem; }
+.archive-options { display:flex; gap:.4rem; flex-wrap:wrap; }
+.archive-options a { display:inline-flex; justify-content:center; align-items:center; flex:1 0 auto; white-space:nowrap;
+  min-height:2.24rem; padding:.42rem .7rem; border-radius:.68rem; color:#d4dfff; background:#b8bfff0f;
+  box-shadow:inset 0 0 0 1px #c6cfff21; font:550 .85rem var(--mono); }
+.archive-options a:hover,.archive-options a:focus-visible { background:#a6aaff28; color:#fff; box-shadow:inset 0 0 0 1px #acb1ff70; }
+@media(max-width:40rem){
+  .repo-heading:has(.archive-menu) { flex-wrap:wrap; }
+  .repo-actions { gap:.46rem; margin-left:auto; }
+  .archive-menu summary { min-height:2.35rem; font-size:.85rem; padding-inline:.8rem; gap:.42rem; }
+  .archive-popup { width:min(21rem,calc(100vw - 1.8rem)); }
+}
 .author-avatar,.top .avatar { background:linear-gradient(130deg,#d7edff,#a497f5); color:#1b183d; }
 .top .mark { filter:saturate(.6) hue-rotate(55deg); }
 .source-window { overflow:hidden; }

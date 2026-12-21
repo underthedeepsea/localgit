@@ -64,7 +64,7 @@ const orbitWorkspace=(()=>{
   const branch=meta.branch||"";
   let previous=meta.watch||"",refs=meta.refs||"",pending,stopped=false;
   function busy(){
-    return document.hidden||document.querySelector("dialog[open],details.branch-menu[open],details.clone-menu[open],.fullscreen")||
+    return document.hidden||document.querySelector("dialog[open],details.branch-menu[open],details.clone-menu[open],details.archive-menu[open],.fullscreen")||
       document.querySelector(".repo-find input[type=search]")?.value||document.activeElement.matches("input,textarea,select")||
       !getSelection().isCollapsed;
   }

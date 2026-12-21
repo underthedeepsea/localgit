@@ -36,20 +36,22 @@ var pages = template.Must(template.New("page.html").Funcs(template.FuncMap{
 type app struct {
 	// Administrative writes run between requests. Uploads spool outside this
 	// gate, then check the generation before starting Git against a path.
-	gate       sync.RWMutex
-	generation atomic.Uint64
-	store      *store
-	git        gitTools
-	addr       string
-	localAlias string
-	log        *log.Logger
-	sessions   sessionStore
+	gate        sync.RWMutex
+	xzDownloads chan struct{}
+	generation  atomic.Uint64
+	store       *store
+	git         gitTools
+	addr        string
+	localAlias  string
+	log         *log.Logger
+	sessions    sessionStore
 }
 
 func newApp(s *store, git gitTools, addr string, logger *log.Logger) *app {
 	_, port, _ := net.SplitHostPort(addr)
 	return &app{
-		store: s, git: git, addr: addr, localAlias: net.JoinHostPort("localhost", port),
+		xzDownloads: make(chan struct{}, 2),
+		store:       s, git: git, addr: addr, localAlias: net.JoinHostPort("localhost", port),
 		log: logger, sessions: sessionStore{entries: make(map[[32]byte]session)},
 	}
 }

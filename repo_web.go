@@ -39,6 +39,7 @@ type codeLine struct {
 }
 
 type repoBrowser struct {
+	Archives    []archiveLink
 	Symbols     *symbolIndex
 	Markdown    *markdownDocument
 	Visual      visualProfile
@@ -287,6 +288,7 @@ func (repo repository) browse(ctx context.Context, root string, req repoRequest)
 	target.branch, target.revision = selected.Name, oid
 	browse := &repoBrowser{
 		Root: root, Branch: displayGitName(selected.Name), BranchName: selected.Name,
+		Archives: sourceArchives(root, oid),
 		MoreRefs: more, Short: oid[:8], OID: oid,
 		Pinned: req.revision != "", HistoryView: req.history, DetailView: req.commit, Page: req.page,
 		Code:    (repoRequest{branch: selected.Name, revision: oid}).url(root),

@@ -214,7 +214,7 @@ if (focusButton) {
   focusButton.addEventListener("click", () => setFocusMode(!editor.classList.contains("fullscreen")));
 }
 
-const menus = document.querySelectorAll(".clone-menu, .branch-menu");
+const menus = document.querySelectorAll(".clone-menu, .branch-menu, .archive-menu");
 const currentTab = document.querySelector(".repo-tabs a[aria-current]");
 if (currentTab) {
   const strip = currentTab.parentElement;

@@ -8,10 +8,22 @@
       {{if .Profile.Topics}}<div class="topics">{{range .Profile.Topics}}<span>{{.}}</span>{{end}}</div>{{end}}{{end}}
     </div>
     {{if or .Browser .Collab .Extra}}
-    <details class="clone-menu">
-      <summary class="primary">{{template "icon" "code"}}克隆<span class="disclosure"></span></summary>
-      <div class="panel clone-popup">{{template "clone-field" .}}</div>
-    </details>
+    <div class="repo-actions">
+      {{with .Browser}}{{if .Archives}}
+      <details class="archive-menu">
+        <summary class="quiet">{{template "icon" "download"}}下载源码<span class="disclosure"></span></summary>
+        <div class="archive-popup">
+          <div class="archive-revision">完整仓库快照 <code title="{{.OID}}">{{template "icon" "commit"}}{{.Short}}</code></div>
+          {{template "archive-options" .Archives}}
+          <p>仅包含本次提交的文件，不含 Git 历史。</p>
+        </div>
+      </details>
+      {{end}}{{end}}
+      <details class="clone-menu">
+        <summary class="primary">{{template "icon" "code"}}克隆<span class="disclosure"></span></summary>
+        <div class="panel clone-popup">{{template "clone-field" .}}</div>
+      </details>
+    </div>
     {{end}}
   </div>
 </div>
@@ -28,6 +40,12 @@
     {{if .OwnerRole}}<a href="{{.RepoRoot}}?view=settings" {{if eq .RepoTab "settings"}}aria-current="page"{{end}}>{{template "icon" "settings"}}仓库设置</a>{{end}}
   </nav>
 </div>
+{{end}}
+
+{{define "archive-options"}}
+<span class="archive-options" role="group" aria-label="下载源码">
+  {{range .}}<a href="{{.URL}}" download title="下载 {{.Label}} 源码包">{{.Label}}</a>{{end}}
+</span>
 {{end}}
 
 {{define "file-tree"}}

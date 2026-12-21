@@ -129,16 +129,20 @@
 .release-by strong { font-weight:530; color:#dfe4f7; }
 .release-entry .md-body { --doc-gutter:inherit; padding-block:1.75rem 2rem; }
 .release-entry .md-body>h4:first-child { border:none; padding-bottom:0; }
-.release-links { justify-content:space-between; gap:1rem; padding:1.12rem var(--doc-gutter); border-top:1px solid var(--doc-rule); }
-.release-links a { gap:.55rem; font-size:.88rem; }
-.release-links .quiet { padding-inline:1.15rem; border-radius:1.6rem; background:#c9cdff10; border-color:#dfe7ff1c; }
+.release-links { flex-wrap:wrap; justify-content:space-between; gap:1rem; padding:1.12rem var(--doc-gutter); border-top:1px solid var(--doc-rule); }
+.release-links>a { gap:.55rem; font-size:.88rem; }
+.release-download,.tag-row div>span { display:flex; align-items:center; gap:.48rem; color:#c4cae3; }
+.release-download { flex-wrap:wrap; font-size:.84rem; }
+.release-download .archive-options { margin-left:.24rem; }
 .tag-rail { align-self:start; position:sticky; top:1rem; }
 .tag-rail h2 { gap:.66rem; }
 .tag-list { overflow:auto; max-height:74dvh; }
 .tag-row { padding:1.18rem 1.34rem; border-bottom:1px solid var(--doc-rule); overflow-wrap:anywhere; }
 .tag-row:last-child { border:0; }
 .tag-row h3 { font-size:1rem; }
-.tag-row div { font-size:.8rem; display:flex; gap:1.1rem; margin-top:.72rem; }
+.tag-row div { font-size:.8rem; display:flex; justify-content:space-between; margin:.72rem 0 .5rem; }
+.tag-row .archive-options { gap:.32rem; }
+.tag-row .archive-options a { min-height:2rem; padding:.38rem .44rem; font-size:.77rem; }
 .release-compose { margin-bottom:1.6rem; }
 .release-compose>summary { position:absolute; right:0; top:.06rem; display:flex; list-style:none; width:fit-content; padding:0 1.3rem; background:linear-gradient(110deg,#f0efff,#c3d0ff); box-shadow:0 6px 20px #a6b6ff13; }
 .release-compose>summary .icon { transition:transform .3s var(--curve); }
@@ -186,7 +190,7 @@
   .release-top { padding-top:1.35rem; }
   .release-top h2 { font-size:1.45rem; }
   .release-links { flex-wrap:wrap; justify-content:start; }
-  .release-links .quiet { padding-inline:.74rem; }
+  .release-download .archive-options { margin-left:0; }
   .release-save .primary { padding-inline:1.1rem; }
   .release-compose[open] .panel { padding:.85rem; }
   .release-editor { padding:0 .6rem .6rem; }

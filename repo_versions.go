@@ -1,12 +1,10 @@
 package main
 
 import (
-	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"sort"
@@ -17,15 +15,17 @@ import (
 )
 
 type versionTag struct {
-	Name, Label, Commit, Link, Archive string
-	Annotated                          bool
+	Name, Label, Commit, Link string
+	Archives                  []archiveLink
+	Annotated                 bool
 }
 
 type releaseView struct {
 	Document             markdownDocument
 	ID, DateLabel, Short string
 	releaseRecord
-	Link, Archive string
+	Link     string
+	Archives []archiveLink
 }
 
 type repoExtraPage struct {
@@ -210,6 +210,11 @@ func (a *app) repoExtras(w http.ResponseWriter, r *http.Request, user, owner, na
 		if !acceptMethod(w, r, http.MethodGet) {
 			return
 		}
+		format, ok := parseArchiveFormat(params)
+		if !ok {
+			http.Error(w, "请选择 ZIP、TAR.GZ 或 TAR.XZ，并指定一个提交。", http.StatusBadRequest)
+			return
+		}
 		oid := params.Get("rev")
 		err := repo.verifyCommit(ctx, oid)
 		if errors.Is(err, errObjectMissing) {
@@ -220,7 +225,7 @@ func (a *app) repoExtras(w http.ResponseWriter, r *http.Request, user, owner, na
 			a.webError(w, err)
 			return
 		}
-		a.writeArchive(w, r.Context(), repo, name, oid)
+		a.writeArchive(w, r.Context(), repo, name, oid, format)
 		return
 	default:
 		a.notFound(w, r, user)
@@ -292,7 +297,7 @@ func (a *app) loadTags(ctx context.Context, repo repository, key string, page *r
 	for _, tag := range tags {
 		if tag.Commit != "" {
 			tag.Link = (repoRequest{revision: tag.Commit}).url(page.Root)
-			tag.Archive = extraURL(page.Root, "archive", url.Values{"rev": {tag.Commit}})
+			tag.Archives = sourceArchives(page.Root, tag.Commit)
 		}
 		page.Tags = append(page.Tags, tag)
 	}
@@ -300,7 +305,7 @@ func (a *app) loadTags(ctx context.Context, repo repository, key string, page *r
 		req := repoRequest{revision: record.Commit}
 		id := fmt.Sprintf("release-%x", sha256.Sum256([]byte(record.Tag)))[:24]
 		view := releaseView{releaseRecord: record, ID: id, DateLabel: record.Date, Short: record.Commit, Link: req.url(page.Root),
-			Archive: extraURL(page.Root, "archive", url.Values{"rev": {record.Commit}})}
+			Archives: sourceArchives(page.Root, record.Commit)}
 		if len(view.Short) > 8 {
 			view.Short = view.Short[:8]
 		}
@@ -352,29 +357,4 @@ func (a *app) createRelease(ctx context.Context, repo repository, key, user stri
 		s.Releases[key][tag] = releaseRecord{Tag: tag, Commit: oid, Title: title, Notes: notes, Author: user, Date: time.Now().UTC().Format(time.RFC3339Nano)}
 		return nil
 	})
-}
-
-func (a *app) writeArchive(w http.ResponseWriter, ctx context.Context, repo repository, name, oid string) {
-	cmd := repo.git.command(ctx, "--no-replace-objects", "--git-dir="+repo.dir, "archive", "--format=tar", "--prefix="+name+"/", oid)
-	pipe, err := cmd.StdoutPipe()
-	if err != nil {
-		a.webError(w, err)
-		return
-	}
-	if err = cmd.Start(); err != nil {
-		a.webError(w, err)
-		return
-	}
-	w.Header().Set("Content-Type", "application/gzip")
-	w.Header().Set("Content-Disposition", `attachment; filename="`+name+"-"+oid[:8]+`.tar.gz"`)
-	archive := gzip.NewWriter(w)
-	if _, err = io.Copy(archive, pipe); err != nil {
-		cmd.Process.Kill()
-	}
-	if err = archive.Close(); err != nil {
-		a.log.Printf("close Git archive response: %v", err)
-	}
-	if err = cmd.Wait(); err != nil {
-		a.log.Printf("git archive: %v", err)
-	}
 }

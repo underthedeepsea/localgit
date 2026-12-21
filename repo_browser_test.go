@@ -178,7 +178,8 @@ func TestRepositoryBrowser(t *testing.T) {
 	}
 	run("tag", "-f", "v1", current)
 	run("push", "--force", store.repoPath("alice", "example"), "refs/tags/v1")
-	get(base+"?view=tags", http.StatusOK, "Initial release", first, "&lt;b&gt;Preview notes&lt;/b&gt;", "<strong>Ready</strong>", first+"#L1", "-heading-release-notes")
+	versions := get(base+"?view=tags", http.StatusOK, "Initial release", first, "&lt;b&gt;Preview notes&lt;/b&gt;", "<strong>Ready</strong>", first+"#L1", "-heading-release-notes")
+	checkSourceArchives(t, a, base, session, begin("bobby"), versions, first, current, document, oldCode)
 	archive := webRequest(t, a, http.MethodGet, base+"?view=archive&rev="+first, nil, session)
 	if archive.Code != http.StatusOK || archive.Header().Get("Content-Type") != "application/gzip" || archive.Body.Len() < 100 {
 		t.Fatalf("archive: %d, %d bytes", archive.Code, archive.Body.Len())

@@ -66,7 +66,7 @@
           {{if .Notes}}{{template "markdown-body" .Document}}{{end}}
           <footer class="release-links">
             <a href="{{.Link}}" title="{{.Commit}}">{{template "icon" "commit"}}浏览快照 <code>{{.Short}}</code></a>
-            <a href="{{.Archive}}" class="quiet">{{template "icon" "archive"}}下载源码</a>
+            {{with .Archives}}<div class="release-download">{{template "icon" "download"}}下载源码{{template "archive-options" .}}</div>{{end}}
           </footer>
         </article>
         {{else}}<div class="panel empty">{{template "icon" "tag"}}<h2>还没有发布</h2><p>发布后的版本说明和固定快照会显示在这里。</p></div>{{end}}
@@ -77,7 +77,7 @@
           {{range .Tags}}<article class="tag-row">
             <h3><code>{{.Label}}</code></h3>
             <span class="hint">{{if .Annotated}}附注标签{{else}}轻量标签{{end}}</span>
-            {{if .Link}}<div><a href="{{.Link}}">浏览快照</a><a href="{{.Archive}}">下载源码</a></div>{{end}}
+            {{if .Link}}<div><a href="{{.Link}}">浏览快照</a><span>{{template "icon" "download"}}下载源码</span></div>{{template "archive-options" .Archives}}{{end}}
           </article>{{else}}<p class="preview-notice">推送 Git 标签后可在此查看。</p>{{end}}
         </div>
       </aside>
