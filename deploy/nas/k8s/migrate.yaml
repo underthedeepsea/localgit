@@ -1,0 +1,44 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: orbit-nas-migrate
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 120
+      nodeSelector:
+        kubernetes.io/os: linux
+      containers:
+        - name: migrate
+          image: registry.invalid/orbit-nas:replace-me
+          imagePullPolicy: IfNotPresent
+          args: ["migrate"]
+          securityContext:
+            privileged: true
+            readOnlyRootFilesystem: true
+            runAsUser: 0
+          volumeMounts:
+            - {name: legacy, mountPath: /legacy, readOnly: true}
+            - {name: ciphertext, mountPath: /nas}
+            - {name: key, mountPath: /run/orbit-key, readOnly: true}
+            - {name: runtime, mountPath: /run/orbit}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: legacy
+          persistentVolumeClaim:
+            claimName: orbit-legacy
+            readOnly: true
+        - name: ciphertext
+          persistentVolumeClaim: {claimName: orbit-encrypted}
+        - name: key
+          secret:
+            secretName: orbit-nas-key
+            defaultMode: 0400
+            items: [{key: password, path: password}]
+        - name: runtime
+          emptyDir: {medium: Memory}
+        - name: tmp
+          emptyDir: {medium: Memory}

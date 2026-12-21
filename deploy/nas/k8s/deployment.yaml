@@ -1,0 +1,56 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orbit-nas
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: orbit-nas}
+  template:
+    metadata:
+      labels: {app: orbit-nas}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 180
+      nodeSelector:
+        kubernetes.io/os: linux
+      containers:
+        - name: orbit
+          image: registry.invalid/orbit-nas:replace-me
+          imagePullPolicy: IfNotPresent
+          args: ["serve"]
+          securityContext:
+            privileged: true
+            readOnlyRootFilesystem: true
+            runAsUser: 0
+          readinessProbe:
+            exec:
+              command:
+                - /bin/bash
+                - -ec
+                - |
+                  findmnt -n -M /run/orbit/plain -t fuse.gocryptfs
+                  exec 3<>/dev/tcp/127.0.0.1/8080
+                  printf 'GET /login HTTP/1.0\r\nHost: 127.0.0.1:8080\r\n\r\n' >&3
+                  read -r _ status _ <&3
+                  test "$status" = 200
+            periodSeconds: 10
+            timeoutSeconds: 5
+          volumeMounts:
+            - {name: ciphertext, mountPath: /nas}
+            - {name: key, mountPath: /run/orbit-key, readOnly: true}
+            - {name: runtime, mountPath: /run/orbit}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: ciphertext
+          persistentVolumeClaim: {claimName: orbit-encrypted}
+        - name: key
+          secret:
+            secretName: orbit-nas-key
+            defaultMode: 0400
+            items: [{key: password, path: password}]
+        - name: runtime
+          emptyDir: {medium: Memory}
+        - name: tmp
+          emptyDir: {medium: Memory}

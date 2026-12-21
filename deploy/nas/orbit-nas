@@ -1,0 +1,133 @@
+#!/bin/bash
+# Container PID 1 is tini. This supervisor owns the private mount and NAS lock.
+set -euo pipefail
+umask 077
+export LC_ALL=C
+readonly key=/run/orbit-key/password plain=/run/orbit/plain
+readonly nas=/nas work=/run/orbit
+die() { echo "Orbit NAS: $*" >&2; exit 1; }
+[[ $# == 1 ]] || die 'expected init, migrate, verify or serve'
+case "$1" in init|migrate|verify|serve) ;; *) die 'unknown operation';; esac
+[[ -c /dev/fuse ]] || die 'Linux FUSE mount access is required'
+mountpoint -q "$nas" || die 'missing dedicated NAS mount'
+[[ $(stat -f -c %T "$work") == tmpfs ]] || die 'private runtime must be a memory emptyDir'
+if [[ $(id -u) == 0 ]]; then
+  uid=${ORBIT_UID:-10001}
+  gid=${ORBIT_GID:-10001}
+  [[ $uid =~ ^[1-9][0-9]{0,8}$ && $gid =~ ^[1-9][0-9]{0,8}$ ]] || die 'invalid non-root UID or GID'
+  [[ -f "$key" && $(stat -Lc '%u:%a' "$key") == 0:400 ]] || die 'mount the Secret as root, mode 0400'
+  [[ $(stat -Lc %d "$key") != "$(stat -Lc %d "$nas")" ]] || die 'key must not be stored on NAS'
+  [[ $(stat -Lc %s "$key") =~ ^(64|65)$ ]] && grep -qxE '[0-9a-fA-F]{64}' "$key" || die 'expected a 32-byte hex Secret'
+  mountpoint -q "$plain" && die 'unexpected pre-existing mount'
+  chmod 0755 "$work"
+  for dir in "$plain" "$work/home" "$work/tmp"; do
+    [[ ! -L "$dir" ]] || die 'invalid runtime directory'
+    mkdir -p "$dir"
+    chown "$uid:$gid" "$dir"
+    chmod 0700 "$dir"
+  done
+  # Drop root before touching the NAS, including on root-squashed NFS.
+  exec setpriv --reuid="$uid" --regid="$gid" --clear-groups /usr/local/bin/orbit-nas "$1" 3<"$key"
+fi
+# The Secret is read once on an inherited descriptor. Only gocryptfs gets
+# another copy via an anonymous pipe. Never export it to the service.
+unset passphrase
+IFS= read -r passphrase <&3 || [[ -n ${passphrase:-} ]] || die 'missing key descriptor'
+exec 3<&-
+[[ $passphrase =~ ^[0-9a-fA-F]{64}$ ]] || die 'invalid Secret'
+[[ ! -L "$nas/.orbit.lock" ]] || die 'invalid lock file'
+exec 9>>"$nas/.orbit.lock"
+flock --exclusive --nonblock 9 || die 'another writer is active or NAS locking is unavailable'
+shopt -s dotglob nullglob
+for path in "$nas"/*; do
+  case "$path" in
+    /nas/.orbit.lock|/nas/store) ;;
+    /nas/.pending) die 'unfinished migration, inspect .pending before retrying';;
+    *) die 'use a dedicated, clean NAS directory without plaintext files';;
+  esac
+done
+export TMPDIR="$work/tmp" HOME="$work/home"
+as_app=(setpriv --no-new-privs env -i HOME="$HOME" PATH=/usr/local/bin:/usr/bin:/bin LC_ALL=C TMPDIR="$TMPDIR" localgit nas)
+fpid='' apppid=''
+unmount_store() {
+  if mountpoint -q "$plain"; then
+    fusermount3 -u "$plain" || return 1
+  fi
+  if [[ -n "$fpid" ]]; then
+    wait "$fpid" || return 1
+    fpid=''
+  fi
+}
+cleanup() {
+  trap - EXIT TERM INT
+  if [[ -n "$apppid" ]]; then
+    kill -TERM "$apppid" 2>/dev/null || :
+    wait "$apppid" || :
+  fi
+  if mountpoint -q "$plain"; then
+    fusermount3 -u "$plain" || { echo 'Orbit NAS: unmount failed' >&2; exit 1; }
+  fi
+  if [[ -n "$fpid" ]]; then
+    kill -TERM "$fpid" 2>/dev/null || :
+    wait "$fpid" || :
+  fi
+}
+trap cleanup EXIT
+trap 'exit 143' TERM INT
+mount_store() {
+  local dir=$1
+  shift
+  # A separate, pod-local mount point, never a subdirectory of the PVC.
+  gocryptfs -fg -q -nosyslog -passfile /dev/stdin \
+    -nosuid -nodev -exec "$@" "$dir" "$plain" 9>&- < <(printf '%s\n' "$passphrase") >/dev/null 2>&1 &
+  fpid=$!
+  for ((i=0; i<300; i++)); do
+    kill -0 "$fpid" 2>/dev/null || die 'unlock failed, check key, volume and FUSE support'
+    if mountpoint -q "$plain" && [[ $(stat -f -c %t "$plain") == 65735546 ]]; then return; fi
+    sleep .1
+  done
+  die 'private mount timed out'
+}
+run_app() {
+  local rc=0 finished=''
+  "${as_app[@]}" "$1" 9>&- &
+  apppid=$!
+  wait -n -p finished "$apppid" "$fpid" || rc=$?
+  if [[ "$finished" == "$fpid" ]]; then
+    fpid=''
+    die 'encrypted filesystem stopped, stopping Orbit'
+  fi
+  apppid=''
+  return "$rc"
+}
+case "$1" in
+  init|migrate)
+    [[ ! -e "$nas/store" && ! -L "$nas/store" ]] || die 'encrypted store already exists'
+    if [[ "$1" == migrate ]]; then
+      mountpoint -q /legacy && [[ -f /legacy/.localgit-v1 ]] || die 'missing legacy Orbit data'
+      [[ ",$(findmnt -n -o VFS-OPTIONS -T /legacy)," == *,ro,* ]] || die 'legacy PVC must be read-only'
+    fi
+    mkdir "$nas/.pending"
+    # Some versions display a recovery key at initialization. Never send it to logs.
+    gocryptfs -init -q -passfile /dev/stdin "$nas/.pending" 9>&- < <(printf '%s\n' "$passphrase") >/dev/null 2>&1 || die 'initialization failed'
+    localgit nas check-pending 9>&-
+    mount_store "$nas/.pending"
+    if [[ "$1" == migrate ]]; then run_app import; else run_app init; fi
+    unmount_store || die 'cannot confirm unmount'
+    mount_store "$nas/.pending" -ro
+    unset passphrase
+    if [[ "$1" == migrate ]]; then run_app compare; else run_app verify; fi
+    unmount_store || die 'cannot confirm read-only verification'
+    mv -nT "$nas/.pending" "$nas/store"
+    [[ ! -e "$nas/.pending" ]] || die 'destination changed during migration'
+    echo 'Orbit NAS: verified encrypted store ready'
+    ;;
+  serve|verify)
+    [[ -d "$nas/store" && ! -L "$nas/store" ]] || die 'missing encrypted store, run a separate init or migration Job'
+    localgit nas check-config 9>&-
+    if [[ "$1" == verify ]]; then mount_store "$nas/store" -ro; else mount_store "$nas/store"; fi
+    unset passphrase
+    run_app "$1"
+    unmount_store || die 'unmount failed'
+    ;;
+esac

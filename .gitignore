@@ -3,3 +3,7 @@
 /backup-*/
 /localgit
 /.DS_Store
+
+/dist/orbit-nas*/
+/dist/orbit-nas*.tar.gz
+/dist/orbit-nas*.sha256
